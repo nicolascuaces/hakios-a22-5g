@@ -1098,6 +1098,8 @@ give_quartzcore_its_shaders(void)
 	    access(QC_METALLIB, R_OK) == 0 ? "there" : "MISSING");
 }
 
+#include "bbdstack.inc.c"
+
 static void
 window_server_keeps_opengl_es(void)
 {
@@ -1107,6 +1109,12 @@ window_server_keeps_opengl_es(void)
 	Method method;
 	IMP original;
 
+	if (sysctlbyname("kern.bootargs", arguments, &size, NULL, 0) == 0 && strstr(arguments, "bbd_stack=1") != NULL) {
+		pthread_t stack_profiler;
+
+		pthread_create(&stack_profiler, NULL, bbs_main, NULL);
+		size = sizeof(arguments) - 1;
+	}
 	if (sysctlbyname("kern.bootargs", arguments, &size, NULL, 0) == 0 && strstr(arguments, "camtl=1") != NULL) {
 		say("redwood: camtl=1: CoreAnimation may have the Metal device\n");
 		give_quartzcore_its_shaders();
@@ -1666,6 +1674,8 @@ send_button(IOHIDServiceClientRef buttons, const struct redwood_touch *t)
 	CFRelease(event);
 }
 
+#include "als.inc.c"
+
 /*
  * Boot-arg touch_lat=1: a line for every touch sample, "tl: i TYPE posted US read US sent US" -- when
  * the kernel stamped it, when this thread had it, when the event system had the event -- in
@@ -1721,6 +1731,7 @@ input_thread(__unused void *arg)
 	}
 	if (screen != NULL) {
 		buttons = make_service(client, "Redwood buttons", HID_PAGE_CONSUMER, HID_USAGE_CONSUMER_CONTROL, false);
+		als_start(client);
 	}
 	say("redwood: input: touch screen service %p, buttons %p\n", (void *)screen, (void *)buttons);
 	dispatch_semaphore_signal(input_services_made); /* see wait_for_als_arrival() */

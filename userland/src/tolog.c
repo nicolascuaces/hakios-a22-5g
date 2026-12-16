@@ -5,7 +5,11 @@
  * would otherwise be in the middle of the log, which is not kept. The lines are said as they come;
  * the last one says how the program ended.
  */
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +30,65 @@ keep(const char *text)
 	sysctlbyname("kern.redwood.say", NULL, NULL, line, strlen(line));
 }
 
+/* tolog DIRECTORY: say once (not kept) every crash report (.ips) in it, line by line, long lines cut in pieces */
+static int
+dump_dir(const char *dir)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	char path[1024], buffer[8192], piece[180], said[600];
+	int files = 0;
+
+	plain = 1;
+	if (d == NULL) {
+		snprintf(said, sizeof(said), "tolog: %s: %s", dir, strerror(errno));
+		keep(said);
+		return 1;
+	}
+	while ((e = readdir(d)) != NULL) {
+		size_t n = strlen(e->d_name), used = 0;
+		ssize_t got;
+		int fd;
+
+		if (n < 4 || strcmp(e->d_name + n - 4, ".ips") != 0) {
+			continue;
+		}
+		snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+		if ((fd = open(path, O_RDONLY)) < 0) {
+			continue;
+		}
+		files++;
+		snprintf(said, sizeof(said), "crash: ==== %s", path);
+		keep(said);
+		while ((got = read(fd, buffer, sizeof(buffer))) > 0) {
+			for (ssize_t i = 0; i < got; i++) {
+				if (buffer[i] == '\n' || used == sizeof(piece) - 1) {
+					piece[used] = 0;
+					if (used != 0) {
+						snprintf(said, sizeof(said), "crash: %s", piece);
+						keep(said);
+					}
+					used = 0;
+					if (buffer[i] == '\n') {
+						continue;
+					}
+				}
+				piece[used++] = buffer[i];
+			}
+		}
+		if (used != 0) {
+			piece[used] = 0;
+			snprintf(said, sizeof(said), "crash: %s", piece);
+			keep(said);
+		}
+		close(fd);
+	}
+	closedir(d);
+	snprintf(said, sizeof(said), "tolog: %d crash reports in %s", files, dir);
+	keep(said);
+	return 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -42,6 +105,23 @@ main(int argc, char **argv)
 		argc--;
 	}
 	plain = getenv("TOLOG_PLAIN") != NULL;
+	/* TOLOG_UID=501: run the program as that user (mobile), as SpringBoard would */
+	if (getenv("TOLOG_UID") != NULL) {
+		int uid = atoi(getenv("TOLOG_UID"));
+
+		if (setgid(uid) != 0 || setuid(uid) != 0) {
+			snprintf(said, sizeof(said), "tolog: cannot become uid %d: %s", uid, strerror(errno));
+			keep(said);
+			return 1;
+		}
+	}
+	if (argc == 2) {
+		struct stat sd;
+
+		if (stat(argv[1], &sd) == 0 && S_ISDIR(sd.st_mode)) {
+			return dump_dir(argv[1]);
+		}
+	}
 	if (argc < 2 || pipe(pipes) != 0) {
 		return 1;
 	}
@@ -49,8 +129,18 @@ main(int argc, char **argv)
 	posix_spawn_file_actions_adddup2(&actions, pipes[1], 1);
 	posix_spawn_file_actions_adddup2(&actions, pipes[1], 2);
 	posix_spawn_file_actions_addclose(&actions, pipes[0]);
-	if (posix_spawn(&pid, argv[1], &actions, NULL, argv + 1, environ) != 0) {
-		snprintf(said, sizeof(said), "tolog: %s does not start", argv[1]);
+	int spawned = posix_spawn(&pid, argv[1], &actions, NULL, argv + 1, environ);
+
+	if (spawned != 0) {
+		struct stat st;
+		char mode[96] = "no stat";
+
+		if (stat(argv[1], &st) == 0) {
+			snprintf(mode, sizeof(mode), "mode %o size %lld uid %d", (unsigned)st.st_mode, (long long)st.st_size, (int)st.st_uid);
+		} else {
+			snprintf(mode, sizeof(mode), "stat: %s", strerror(errno));
+		}
+		snprintf(said, sizeof(said), "tolog: %s does not start: %s (%d); %s", argv[1], strerror(spawned), spawned, mode);
 		keep(said);
 		return 1;
 	}

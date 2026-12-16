@@ -14,11 +14,13 @@ patch scripts and build helpers), not a full tree.
 ## What works
 
 - Boot chain: `mtkloader` runs in front of the Android kernel in the boot partition and starts XNU.
-- Memory: 992 MB at `0x100000000` (a single clean DRAM bank).
-- CPU: 7 cores, the A76 cluster at about 2 GHz.
-- Storage: eMMC with DMA. Touch: Himax HX83112F. Buttons: volume and power.
-- GPU: Mali-G57 MC2 through Mesa Panfrost (GL), about 43-52 fps, peaks near 58-59.
-- Wi-Fi (several saved networks), audio and charging bring-up drivers are included; see `tools/`.
+- Memory: 2370 MB for iOS from `0x80000000`, with the firmware and modem holes left out (`tools/a22-dram4.py`;
+  back out with `-DA22_DRAM3_ONLY`, `-DA22_DRAM2_ONLY` or `-DA22_ONE_BANK`).
+- CPU: 7 cores, the A76 cluster at 2203 MHz (`-DA22_BIG_MHZ=2203`).
+- Storage: eMMC with DMA; `/private/var` kept across boots with `var_store=1`. Touch: Himax HX83112F. Buttons: volume and power.
+- GPU: Mali-G57 MC2 through Mesa Panfrost (OpenGL ES), 60 fps with the standard user-space recipe below.
+- Wi-Fi 2.4 GHz (up to 8 saved networks), loudspeaker audio, charging at 2 A with the battery level, auto-rotation,
+  backlight off with the power key (`a22bl=1`), and booting without a PC (`tools/hakios-install-a22.sh`).
 
 Not everything is finished. Expect rough edges, and do not rely on it as a daily phone.
 
@@ -86,13 +88,18 @@ phone. Download it yourself; it is not redistributed here.
 
 ```
 cpus=7 touchscreen=3 buttons=3 mali=2 mali_start=1 mali_fastmap=2 mali_mhz=955 fb_threads=6 fb_filter=0
+a22aud_step=5 a22chg_step=5 a22sens=6
 ```
+
+Optional: `a22bl=1` (power key turns the backlight off), `var_store=1` (keep `/private/var`).
 
 ## Known limits
 
-- RAM is limited to one 992 MB bank; more would need a kernel change to use a second bank.
-- Frame rate is limited by CPU work in the framebuffer path, not by the GPU.
-- Settings can look "frozen" after the screen auto-dims: set Auto-Lock to Never.
+- Without `GL=1` and `DRIVERS=softpipe,panfrost` the UI is drawn by the CPU and is slow.
+- The panel runs at 60 Hz (it can do 90). Wi-Fi does not join 5 GHz networks yet.
+- No Bluetooth, camera, cellular, microphone, video decoding or deep sleep.
+- Auto-Lock is set to Never in the shipped preferences: after the auto-lock time the screen dims and touch is
+  suppressed, which looks like a freeze.
 
 ## Credits
 

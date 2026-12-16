@@ -12,9 +12,9 @@ import shutil
 import sys
 
 XNU = "xnu-src/xnu-8796.121.2"
-DESTINO = XNU + "/bsd/dev/redwood_mali.c"
+DEST = XNU + "/bsd/dev/redwood_mali.c"
 
-CAMBIOS = [
+CHANGES = [
     ("static void\nmali_thread(",
      '#include "redwood_mali_a22.h"   /* A22: MT6833 power-up, boot-arg mali=2 */\n\nstatic void\nmali_thread('),
     ("\tmali_up();\n\tprintf(\"mali: came up to step %u of 6\\n\", reached);\n\tif (reached >= 6) {",
@@ -31,37 +31,37 @@ CAMBIOS = [
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    aqui = os.path.dirname(os.path.abspath(__file__))
-    cabecera = os.path.join(aqui, "redwood_mali_a22.h")
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    here = os.path.dirname(os.path.abspath(__file__))
+    cabecera = os.path.join(here, "redwood_mali_a22.h")
     if not os.path.isfile(cabecera):
         raise SystemExit("redwood_mali_a22.h is missing next to this script")
-    ruta = os.path.join(raiz, DESTINO)
-    if not os.path.isfile(ruta):
-        raise SystemExit("MISSING | " + DESTINO)
-    texto = open(ruta, encoding="utf-8").read()
-    faltan = 0
-    for viejo, nuevo in CAMBIOS:
-        if nuevo in texto:
-            print("was there  |", nuevo.strip().splitlines()[0][:60])
+    path = os.path.join(root, DEST)
+    if not os.path.isfile(path):
+        raise SystemExit("MISSING | " + DEST)
+    text = open(path, encoding="utf-8").read()
+    missing = 0
+    for old, new in CHANGES:
+        if new in text:
+            print("was there  |", new.strip().splitlines()[0][:60])
             continue
-        n = texto.count(viejo)
+        n = text.count(old)
         if n != 1:
-            print("NOT FOUND (%d times) |" % n, viejo.strip().splitlines()[0][:60])
-            faltan += 1
+            print("NOT FOUND (%d times) |" % n, old.strip().splitlines()[0][:60])
+            missing += 1
             continue
-        texto = texto.replace(viejo, nuevo)
-        print("changes    |", nuevo.strip().splitlines()[0][:60])
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    if not aplicar:
+        text = text.replace(old, new)
+        print("changes    |", new.strip().splitlines()[0][:60])
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-gpu.py %s apply" % sys.argv[1])
         return
-    if not os.path.exists(ruta + ".gpu.orig"):
-        shutil.copy2(ruta, ruta + ".gpu.orig")
-    open(ruta, "w", encoding="utf-8").write(texto)
-    shutil.copy2(cabecera, os.path.join(raiz, XNU, "bsd/dev/redwood_mali_a22.h"))
+    if not os.path.exists(path + ".gpu.orig"):
+        shutil.copy2(path, path + ".gpu.orig")
+    open(path, "w", encoding="utf-8").write(text)
+    shutil.copy2(cabecera, os.path.join(root, XNU, "bsd/dev/redwood_mali_a22.h"))
     print("copied     |", XNU + "/bsd/dev/redwood_mali_a22.h")
     print("\nApplied. Now: ./xnu-build.sh -j8 -k, ./xl_x6826b build and XNU_ARGS with mali=2")
 

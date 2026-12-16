@@ -1,0 +1,5 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Speaker test (RC_JOBS=rc.jobs.audiotest): raw samples to /dev/redwood-audio, the route iOS chose, a 1 kHz tone.
+/redwood/bin/sound_test wait 20 raw 3 &
+/redwood/bin/sound_test wait 30 route &
+/redwood/bin/sound_test wait 36 tone 6 &

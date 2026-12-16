@@ -44,6 +44,27 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <stdarg.h>
+#include <sys/sysctl.h>
+
+static int
+st_say(const char *format, ...)
+{
+	char line[256];
+	va_list ap;
+	int n;
+
+	va_start(ap, format);
+	n = vsnprintf(line + 1, sizeof(line) - 1, format, ap);
+	va_end(ap);
+	if (n > 0) {
+		line[0] = '!';
+		(void)sysctlbyname("kern.redwood.say", NULL, NULL, line, strlen(line));
+	}
+	return n;
+}
+#define printf st_say
+
 #define RATE            48000
 #define BUFFER_FRAMES   4096
 

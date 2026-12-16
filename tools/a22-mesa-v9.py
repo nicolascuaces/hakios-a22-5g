@@ -13,9 +13,9 @@ import os
 import shutil
 import sys
 
-DESTINO = "tools/mesa/panfrost-darwin.patch"
+DEST = "tools/mesa/panfrost-darwin.patch"
 
-CAMBIOS = [
+CHANGES = [
     ("+foreach ver : host_machine.system() == 'darwin' ? ['7'] :",
      "+foreach ver : host_machine.system() == 'darwin' ? ['9'] :"),
     ("+panfrost_versions = host_machine.system() == 'darwin' ? ['7'] :",
@@ -30,34 +30,34 @@ CAMBIOS = [
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    ruta = os.path.join(raiz, DESTINO)
-    if not os.path.isfile(ruta):
-        raise SystemExit("MISSING | " + DESTINO)
-    texto = open(ruta, encoding="utf-8").read()
-    lineas = texto.count("\n")
-    faltan = 0
-    for viejo, nuevo in CAMBIOS:
-        if nuevo in texto:
-            print("was there  |", nuevo.splitlines()[0][:70])
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    path = os.path.join(root, DEST)
+    if not os.path.isfile(path):
+        raise SystemExit("MISSING | " + DEST)
+    text = open(path, encoding="utf-8").read()
+    lineas = text.count("\n")
+    missing = 0
+    for old, new in CHANGES:
+        if new in text:
+            print("was there  |", new.splitlines()[0][:70])
             continue
-        n = texto.count(viejo)
+        n = text.count(old)
         if n != 1:
-            print("NOT FOUND (%d times) |" % n, viejo.splitlines()[0][:70])
-            faltan += 1
+            print("NOT FOUND (%d times) |" % n, old.splitlines()[0][:70])
+            missing += 1
             continue
-        texto = texto.replace(viejo, nuevo)
-        print("changes    |", nuevo.splitlines()[0][:70])
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    assert texto.count("\n") == lineas
-    if not aplicar:
+        text = text.replace(old, new)
+        print("changes    |", new.splitlines()[0][:70])
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    assert text.count("\n") == lineas
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-mesa-v9.py %s apply" % sys.argv[1])
         return
-    if not os.path.exists(ruta + ".v7.orig"):
-        shutil.copy2(ruta, ruta + ".v7.orig")
-    open(ruta, "w", encoding="utf-8").write(texto)
+    if not os.path.exists(path + ".v7.orig"):
+        shutil.copy2(path, path + ".v7.orig")
+    open(path, "w", encoding="utf-8").write(text)
     print("\nApplied. Now: DRIVERS=softpipe,panfrost GL=1 RC_JOBS=rc.jobs.unlock ./userland/build.sh")
 
 

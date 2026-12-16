@@ -11,9 +11,9 @@ done once, right before the next job (the GPU is idle then).
 """
 import os, shutil, sys
 
-DESTINO = "xnu-src/xnu-8796.121.2/bsd/dev/redwood_mali.c"
+DEST = "xnu-src/xnu-8796.121.2/bsd/dev/redwood_mali.c"
 
-CAMBIOS = [
+CHANGES = [
     ("#define TRANSCFG_AARCH64_4K (mali_fastmap ? TRANSCFG_WALK_NC : TRANSCFG_WALK_WB)",
      "#define TRANSCFG_AARCH64_4K (mali_fastmap == 1 ? TRANSCFG_WALK_NC : TRANSCFG_WALK_WB)\n"
      "static volatile int mali_mmu_dirty;   /* mali_fastmap=2 (A22): entries changed, UPDATE before the next job */"),
@@ -33,28 +33,28 @@ CAMBIOS = [
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    ruta = os.path.join(raiz, DESTINO)
-    if not os.path.isfile(ruta):
-        raise SystemExit("MISSING | " + DESTINO)
-    texto = open(ruta, encoding="utf-8").read()
-    faltan = 0
-    for viejo, nuevo in CAMBIOS:
-        if nuevo in texto:
-            print("was there  |", nuevo.splitlines()[0][:70]); continue
-        n = texto.count(viejo)
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    path = os.path.join(root, DEST)
+    if not os.path.isfile(path):
+        raise SystemExit("MISSING | " + DEST)
+    text = open(path, encoding="utf-8").read()
+    missing = 0
+    for old, new in CHANGES:
+        if new in text:
+            print("was there  |", new.splitlines()[0][:70]); continue
+        n = text.count(old)
         if n != 1:
-            print("NOT FOUND (%d times) |" % n, viejo.splitlines()[0][:70]); faltan += 1; continue
-        texto = texto.replace(viejo, nuevo)
-        print("changes    |", nuevo.splitlines()[0][:70])
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    if not aplicar:
+            print("NOT FOUND (%d times) |" % n, old.splitlines()[0][:70]); missing += 1; continue
+        text = text.replace(old, new)
+        print("changes    |", new.splitlines()[0][:70])
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-lazymmu.py %s apply" % sys.argv[1]); return
-    if not os.path.exists(ruta + ".lazy.orig"):
-        shutil.copy2(ruta, ruta + ".lazy.orig")
-    open(ruta, "w", encoding="utf-8").write(texto)
+    if not os.path.exists(path + ".lazy.orig"):
+        shutil.copy2(path, path + ".lazy.orig")
+    open(path, "w", encoding="utf-8").write(text)
     print("\nApplied. Now: ./xnu-build.sh -j8 -k, ./xl_x6826b build and mali_fastmap=2")
 
 

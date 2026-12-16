@@ -117,6 +117,12 @@ static const struct {
 	{ 1129, 756250 }, { 1274, 800000 }, { 1418, 843750 }, { 1534, 875000 }, { 1650, 906250 },
 	{ 1720, 925000 }, { 1790, 943750 }, { 1836, 950000 }, { 1906, 968750 }, { 1953, 981250 },
 	{ 2000, 993750 },
+	/*
+	 * Samsung's kernel (cpufreq_v1/mach/mt6833, FY_6833Tbl) goes to 2087 and 2203 MHz, its own table asking
+	 * 1.019/1.05 V, but mtk_cpufreq_platform.h caps Vproc and Vsram at 1.000 V (MAX_VPROC_VOLT): that is what
+	 * Android really runs 2203 MHz at. Only with -DA22_BIG_MHZ above 2000.
+	 */
+	{ 2087, 1000000 }, { 2203, 1000000 },
 };
 
 static uint32_t a22_pll_mhz(uint32_t con1)

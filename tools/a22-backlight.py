@@ -10,7 +10,7 @@ Needs a22-charge.py applied (it hooks in right after redwood_a22charge_init). Co
 """
 import os, shutil, sys
 XNU = "xnu-src/xnu-8796.121.2"
-CAMBIOS = {
+CHANGES = {
     XNU + "/bsd/conf/files": [
         ("bsd/dev/redwood_a22charge.c\tstandard\n", "bsd/dev/redwood_a22charge.c\tstandard\nbsd/dev/redwood_a22bl.c\tstandard\n")],
     XNU + "/bsd/sys/redwood_input.h": [
@@ -51,7 +51,7 @@ def main():
     if not os.path.isfile(os.path.join(here, COPY[0])):
         raise SystemExit("%s is missing next to this script" % COPY[0])
     new, bad = {}, 0
-    for rel, changes in CAMBIOS.items():
+    for rel, changes in CHANGES.items():
         p = os.path.join(root, rel)
         if not os.path.isfile(p):
             print("MISSING    |", rel); bad += 1; continue

@@ -1,0 +1,3 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Everyday audio (RC_JOBS=rc.jobs.audio): nothing heavy; cputop says in the log who uses the CPU.
+/redwood/bin/cputop 10 12

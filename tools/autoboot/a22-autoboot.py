@@ -10,7 +10,7 @@ Changes:
                           the boot-args get epoch= from the PMIC's RTC if they do not carry one
   bsd/dev/redwood_a22keys.c  Vol+ and Vol- together for 3 s -> loader_return() (boot-arg exitkeys=0 turns it off)
 Copies mtka22boot.h (next to this script) into mtkloader/.
-The loader's new code is only active when compiling with -DA22_KEY_BOOT=1 (hakios-fijo-a22.sh sets it).
+The loader's new code is only active when compiling with -DA22_KEY_BOOT=1 (hakios-install-a22.sh sets it).
 """
 import os
 import shutil
@@ -21,7 +21,7 @@ XNU = "xnu-src/xnu-8796.121.2"
 LOADER = "mtkloader/mtkloader.c"
 KEYS = XNU + "/bsd/dev/redwood_a22keys.c"
 
-CAMBIOS = {
+CHANGES = {
     LOADER: [
         ("static void __attribute__((noreturn)) run_xnu(void)\n",
          '#include "mtka22boot.h"             /* A22: Vol- at power-on = iOS; time from the RTC */\n\n'
@@ -60,43 +60,43 @@ CAMBIOS = {
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    aqui = os.path.dirname(os.path.abspath(__file__))
-    cabecera = os.path.join(aqui, "mtka22boot.h")
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    here = os.path.dirname(os.path.abspath(__file__))
+    cabecera = os.path.join(here, "mtka22boot.h")
     if not os.path.isfile(cabecera):
         raise SystemExit("mtka22boot.h is missing next to this script")
-    nuevos, faltan = {}, 0
-    for rel, cambios in CAMBIOS.items():
-        ruta = os.path.join(raiz, rel)
-        if not os.path.isfile(ruta):
+    updated, missing = {}, 0
+    for rel, changes in CHANGES.items():
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
             print("MISSING    |", rel)
-            faltan += 1
+            missing += 1
             continue
-        texto = open(ruta, encoding="utf-8").read()
-        for viejo, nuevo in cambios:
-            etiqueta = rel.split("/")[-1] + ": " + viejo.strip()[:50]
-            if nuevo in texto:
+        text = open(path, encoding="utf-8").read()
+        for old, new in changes:
+            etiqueta = rel.split("/")[-1] + ": " + old.strip()[:50]
+            if new in text:
                 print("was there  |", etiqueta)
                 continue
-            n = texto.count(viejo)
+            n = text.count(old)
             if n != 1:
                 print("NOT FOUND (%d times) | %s" % (n, etiqueta))
-                faltan += 1
+                missing += 1
                 continue
-            texto = texto.replace(viejo, nuevo)
+            text = text.replace(old, new)
             print("changes    |", etiqueta)
-        nuevos[ruta] = texto
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    if not aplicar:
+        updated[path] = text
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-autoboot.py %s apply" % sys.argv[1])
         return
-    for ruta, texto in nuevos.items():
-        if not os.path.exists(ruta + ".autoboot.orig"):
-            shutil.copy2(ruta, ruta + ".autoboot.orig")
-        open(ruta, "w", encoding="utf-8").write(texto)
-    shutil.copy2(cabecera, os.path.join(raiz, "mtkloader", "mtka22boot.h"))
+    for path, text in updated.items():
+        if not os.path.exists(path + ".autoboot.orig"):
+            shutil.copy2(path, path + ".autoboot.orig")
+        open(path, "w", encoding="utf-8").write(text)
+    shutil.copy2(cabecera, os.path.join(root, "mtkloader", "mtka22boot.h"))
     print("copied     | mtkloader/mtka22boot.h")
     print("\nApplied. Rebuild the kernel (xnu-build.sh) and the payload (xl_x6826b build).")
 

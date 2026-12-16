@@ -16,7 +16,7 @@ BLOQUE_A22 = ("#if 0 /* A22: touch_bring_up is for the Infinix's TD4160 touch co
               "\ttouch_bring_up();\n#endif\n"
               "#if 0 /* A22: the MT6833 A76 PLL is not verified */\n\tbig_cores_clock();\n#endif\n")
 
-CAMBIOS = {
+CHANGES = {
     "mtkloader/mtkdbg.h": [
         ("#define RAMOOPS_CONSOLE      0x4d09f000ULL",
          "#define RAMOOPS_CONSOLE      0x4811f000ULL  /* A22: 0x48090000 + 0x8f000 of dumps */"),
@@ -66,47 +66,47 @@ CAMBIOS = {
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    faltan = 0
-    nuevos = {}
-    for rel, pares in CAMBIOS.items():
-        ruta = os.path.join(raiz, rel)
-        if not os.path.isfile(ruta):
-            print("MISSING:", ruta)
-            faltan += 1
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    missing = 0
+    updated = {}
+    for rel, pares in CHANGES.items():
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            print("MISSING:", path)
+            missing += 1
             continue
-        texto = open(ruta, encoding="utf-8").read()
+        text = open(path, encoding="utf-8").read()
         for par in pares:
-            viejo, nuevo = par[0], par[1]
+            old, new = par[0], par[1]
             opcional = len(par) > 2 and par[2]
-            if texto.count(nuevo) == 1 and viejo not in texto:
-                print("already set", rel, "|", nuevo.strip().splitlines()[0][:60])
+            if text.count(new) == 1 and old not in text:
+                print("already set", rel, "|", new.strip().splitlines()[0][:60])
                 continue
-            n = texto.count(viejo)
+            n = text.count(old)
             if n == 0 and opcional:
                 continue
             if n != 1:
-                print("NOT FOUND (%d times)" % n, rel, "|", viejo.strip().splitlines()[0][:60])
-                faltan += 1
+                print("NOT FOUND (%d times)" % n, rel, "|", old.strip().splitlines()[0][:60])
+                missing += 1
                 continue
-            texto = texto.replace(viejo, nuevo)
-            print("changes    ", rel, "|", nuevo.strip().splitlines()[0][:60])
+            text = text.replace(old, new)
+            print("changes    ", rel, "|", new.strip().splitlines()[0][:60])
         for par in pares:
-            if par[1] not in texto:
+            if par[1] not in text:
                 print("MISSING     ", rel, "|", par[1].strip().splitlines()[0][:60])
-                faltan += 1
+                missing += 1
                 break
-        nuevos[ruta] = texto
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    if not aplicar:
+        updated[path] = text
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-constantes.py %s apply" % sys.argv[1])
         return
-    for ruta, texto in nuevos.items():
-        if not os.path.exists(ruta + ".orig"):
-            shutil.copy2(ruta, ruta + ".orig")
-        open(ruta, "w", encoding="utf-8").write(texto)
+    for path, text in updated.items():
+        if not os.path.exists(path + ".orig"):
+            shutil.copy2(path, path + ".orig")
+        open(path, "w", encoding="utf-8").write(text)
     print("\nApplied. Originals in *.orig")
 
 

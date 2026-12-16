@@ -31,7 +31,7 @@ python3 "$ROOT/tools/chainboot.py" "$BOOT" "$ROOT/mtkloader/mtkloader.bin" "$IMG
 
 $A push "$IMG" /data/local/tmp/himax-a22.img >/dev/null
 $A shell "su -c 'dd if=/data/local/tmp/himax-a22.img of=/dev/block/by-name/boot bs=1048576 conv=fsync'" 2>&1 | tail -1
-L=$(stat -f %z "$IMG")
+L=$(wc -c < "$IMG" | tr -d " ")
 H1=$(shasum -a 256 "$IMG" | cut -d' ' -f1)
 H2=$($A shell "su -c 'head -c $L /dev/block/by-name/boot | sha256sum'" | cut -d' ' -f1)
 [ "$H1" = "$H2" ] || { echo "BOOT DOES NOT MATCH ($H1 / $H2): restore boot-magisk before rebooting"; exit 1; }

@@ -17,5 +17,9 @@
 	     Percentage, which an iPhone X has off at first) -->
 	<key>SBShowBatteryPercentage</key>
 	<true/>
+	<!-- Auto-Lock: Never. On the A22 the screen dims and the touch is suppressed after the auto-lock time,
+	     which looks like a freeze (Settings > Display & Brightness > Auto-Lock). -1 = Never. -->
+	<key>SBAutoLockTime</key>
+	<integer>-1</integer>
 </dict>
 </plist>

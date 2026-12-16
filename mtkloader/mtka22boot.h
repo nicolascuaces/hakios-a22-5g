@@ -77,7 +77,7 @@ static void a22b_text(uint32_t y, uint32_t color, const char *s)
 	fbc.fg = 0xffffffffu;
 }
 
-/* 1 = Vol- se mantuvo apretado: el usuario quiere iOS */
+/* 1 = Vol- was held down: the user wants iOS */
 static int a22_key_wants_xnu(void)
 {
 #if A22_KEY_BOOT
@@ -86,7 +86,7 @@ static int a22_key_wants_xnu(void)
 
 	if (!a22b_pmic_read(A22B_TOPSTATUS, &top)) {
 		fbc.base = 0;
-		dbg_puts("boot: PMIC sin respuesta: no miro Vol-, arranca Android\n");
+		dbg_puts("boot: PMIC not answering: Vol- not read, starting Android\n");
 		fbc.base = screen;
 		return 0;
 	}

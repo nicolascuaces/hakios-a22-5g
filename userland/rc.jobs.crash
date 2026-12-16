@@ -1,0 +1,8 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Why an app tapped on the home screen dies a few seconds later (RC_JOBS=rc.jobs.crash, with MORE_JOBS=ReportCrash):
+# the screen is unlocked at about 62 s so that the app can be tapped by hand; at about 210 s tolog says every crash
+# report (.ips) ReportCrash wrote, near the end of the log, which is kept.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/svc_test
+/redwood/bin/rwtouch wait 62 swipe 0.5 0.985 0.5 0.3 250 wait 140
+/redwood/bin/tolog TOLOG_MATCH=Geometry /var/mobile/Library/Logs/CrashReporter

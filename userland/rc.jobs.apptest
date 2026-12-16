@@ -1,0 +1,11 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Why an application from /Applications closes a few seconds after it opens (RC_JOBS=rc.jobs.apptest): the app's
+# executable started from here under tolog as the user mobile (uid 501), as SpringBoard starts it, so that what it
+# prints before it dies and how it ends (exit code or signal) is kept in the log. Then as root, to compare.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/svc_test
+/redwood/bin/rwtouch wait 32 swipe 0.5 0.985 0.5 0.3 250 wait 8
+/redwood/bin/tolog TOLOG_UID=501 HOME=/var/mobile /Applications/GeometryJump.app/GeometryJump
+/redwood/bin/rwtouch wait 5
+/redwood/bin/tolog TOLOG_UID=501 HOME=/var/mobile /bin/ls -la /var/mobile /var/mobile/Containers /var/mobile/Containers/Data/Application
+/redwood/bin/tolog /bin/ps -A

@@ -16,7 +16,7 @@ import sys
 
 XNU = "xnu-src/xnu-8796.121.2"
 
-CAMBIOS = {
+CHANGES = {
     "mtkloader/mtkloader.c": [
         ('#if HIMAX_PROBE\n#include "mtkhimax.h"\n#endif\n',
          '#ifndef HIMAX_TOUCH                    /* A22: Himax touch controller for XNU if himaxfw.h exists */\n'
@@ -43,53 +43,53 @@ CAMBIOS = {
     ],
 }
 
-COPIAS = [("mtkhimax.h", "mtkloader/mtkhimax.h"), ("redwood_himax.c", XNU + "/bsd/dev/redwood_himax.c")]
+COPIES = [("mtkhimax.h", "mtkloader/mtkhimax.h"), ("redwood_himax.c", XNU + "/bsd/dev/redwood_himax.c")]
 
 
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    raiz = os.path.expanduser(sys.argv[1])
-    aplicar = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
-    aqui = os.path.dirname(os.path.abspath(__file__))
-    for origen, _ in COPIAS:
-        if not os.path.isfile(os.path.join(aqui, origen)):
-            raise SystemExit("%s is missing next to this script" % origen)
-    if not os.path.isfile(os.path.join(raiz, "mtkloader", "himaxfw.h")):
+    root = os.path.expanduser(sys.argv[1])
+    do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
+    here = os.path.dirname(os.path.abspath(__file__))
+    for src, _ in COPIES:
+        if not os.path.isfile(os.path.join(here, src)):
+            raise SystemExit("%s is missing next to this script" % src)
+    if not os.path.isfile(os.path.join(root, "mtkloader", "himaxfw.h")):
         print("WARNING: mtkloader/himaxfw.h is missing; without it the loader does not load the touch controller")
-    nuevos = {}
-    faltan = 0
-    for rel, cambios in CAMBIOS.items():
-        ruta = os.path.join(raiz, rel)
-        if not os.path.isfile(ruta):
+    updated = {}
+    missing = 0
+    for rel, changes in CHANGES.items():
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
             print("MISSING    |", rel)
-            faltan += 1
+            missing += 1
             continue
-        texto = open(ruta, encoding="utf-8").read()
-        for viejo, nuevo in cambios:
-            if nuevo in texto:
-                print("was there  |", rel, "|", nuevo.strip().splitlines()[0][:60])
+        text = open(path, encoding="utf-8").read()
+        for old, new in changes:
+            if new in text:
+                print("was there  |", rel, "|", new.strip().splitlines()[0][:60])
                 continue
-            n = texto.count(viejo)
+            n = text.count(old)
             if n != 1:
-                print("NOT FOUND (%d times) |" % n, rel, "|", viejo.strip().splitlines()[0][:60])
-                faltan += 1
+                print("NOT FOUND (%d times) |" % n, rel, "|", old.strip().splitlines()[0][:60])
+                missing += 1
                 continue
-            texto = texto.replace(viejo, nuevo)
-            print("changes    |", rel, "|", nuevo.strip().splitlines()[0][:60])
-        nuevos[ruta] = texto
-    if faltan:
-        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % faltan)
-    if not aplicar:
+            text = text.replace(old, new)
+            print("changes    |", rel, "|", new.strip().splitlines()[0][:60])
+        updated[path] = text
+    if missing:
+        raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
+    if not do_apply:
         print("\nEverything fits. To apply it: python3 himax-touch.py %s apply" % sys.argv[1])
         return
-    for ruta, texto in nuevos.items():
-        if not os.path.exists(ruta + ".touch.orig"):
-            shutil.copy2(ruta, ruta + ".touch.orig")
-        open(ruta, "w", encoding="utf-8").write(texto)
-    for origen, destino in COPIAS:
-        shutil.copy2(os.path.join(aqui, origen), os.path.join(raiz, destino))
-        print("copied     |", destino)
+    for path, text in updated.items():
+        if not os.path.exists(path + ".touch.orig"):
+            shutil.copy2(path, path + ".touch.orig")
+        open(path, "w", encoding="utf-8").write(text)
+    for src, dst in COPIES:
+        shutil.copy2(os.path.join(here, src), os.path.join(root, dst))
+        print("copied     |", dst)
     print("\nApplied. Now: ./xnu-build.sh -j8 -k, rebuild the payload and XNU_ARGS with touchscreen=3")
 
 

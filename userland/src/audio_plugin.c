@@ -63,6 +63,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
 #include "redwood_audio.h"
@@ -240,13 +241,17 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int sink = -1;                   /* /dev/redwood-audio */
 static Float64 ticks_per_frame;
 static UInt64 written, refused;         /* frames since the speaker's I/O started */
+/* jitter: blocks written, blocks that came late (gap > 1.5 blocks), the longest gap in frames, the loudest sample */
+static UInt64 j_last, j_late, j_calls;
+static Float64 j_max;
+static int j_peak;
 static Boolean inactive[OBJECT_LAST + 1];       /* streams the HAL has switched off */
 static Float32 volume = 1.0f;           /* the speaker's volume control, 0 to 1 (iOS sets it once it routes there) */
 
 static void
 say(const char *format, ...)
 {
-	char line[256];
+	char line[256], kept[200];
 	va_list ap;
 	int n;
 
@@ -257,6 +262,11 @@ say(const char *format, ...)
 		n = sizeof(line) - 1;
 	}
 	write(2, line, (size_t)n);
+	/* mediaserverd's stderr is not retained in the boot log; keep audio diagnostics in the kernel. */
+	if (n > 0) {
+		snprintf(kept, sizeof(kept), "!%.*s", n > (int)sizeof(kept) - 2 ? (int)sizeof(kept) - 2 : n, line);
+		(void)sysctlbyname("kern.redwood.say", NULL, NULL, kept, strlen(kept));
+	}
 }
 
 /* The volume control's scale: a straight line of decibels over VOLUME_RANGE_DB. */
@@ -893,6 +903,9 @@ start_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unu
 		d->periods = 0;
 		if (d->output != 0) {
 			written = refused = 0;
+			j_last = j_late = j_calls = 0;
+			j_max = 0;
+			j_peak = 0;
 			say("redwood: audio: playing\n");
 		}
 		if (d->object == OBJECT_CODEC) {
@@ -916,6 +929,8 @@ stop_io(__unused AudioServerPlugInDriverRef driver, AudioObjectID object, __unus
 		if (d->object == OBJECT_CODEC) {
 			codec_close();
 		} else if (d->output != 0) {
+			say("redwood: audio: jitter: %llu blocks, %llu late (gap > 1.5x), longest gap %.0f frames, peak %d of 32768\n",
+			    j_calls, j_late, j_max, j_peak);
 			say("redwood: audio: stopped after %llu.%02llu s (%llu frames not taken by %s)\n", written / REDWOOD_AUDIO_RATE,
 			    written % REDWOOD_AUDIO_RATE * 100 / REDWOOD_AUDIO_RATE, refused, REDWOOD_AUDIO_DEVICE);
 		}
@@ -1020,6 +1035,30 @@ do_io_operation(__unused AudioServerPlugInDriverRef driver, __unused AudioObject
 		if (sink < 0 || write(sink, buffer, (size_t)frames * REDWOOD_AUDIO_FRAME) < 0) {
 			refused += frames;
 		}
+		{
+			UInt64 now = mach_absolute_time();
+			const int16_t *samples = buffer;
+
+			if (j_last != 0) {
+				Float64 gap = (Float64)(now - j_last) / ticks_per_frame;
+
+				if (gap > frames * 1.5) {
+					j_late++;
+				}
+				if (gap > j_max) {
+					j_max = gap;
+				}
+			}
+			j_last = now;
+			j_calls++;
+			for (UInt32 i = 0; i < frames * 2; i++) {
+				int v = samples[i] < 0 ? -samples[i] : samples[i];
+
+				if (v > j_peak) {
+					j_peak = v;
+				}
+			}
+		}
 		written += frames;
 	}
 	return 0;
@@ -1037,5 +1076,8 @@ static AudioServerPlugInDriverInterface *driver = &interface;
 void *
 RedwoodAudio_Create(__unused CFAllocatorRef allocator, CFUUIDRef type)
 {
-	return CFEqual(type, kAudioServerPlugInTypeUUID) ? &driver : NULL;
+	Boolean accepted = type != NULL && CFEqual(type, kAudioServerPlugInTypeUUID);
+
+	say("redwood: audio: HAL factory %s the AudioServerPlugIn type\n", accepted ? "accepted" : "rejected");
+	return accepted ? &driver : NULL;
 }

@@ -113,8 +113,12 @@ IOS_JOBS=${JOBS-"
 # wallpaper as iOS draws it wants com.apple.PosterBoard (the posters) and com.apple.PaperBoard, which SpringBoard
 # asks for and which do not run otherwise -- the black behind the icons with sb_wallpaper=0 (run 246)
 [ -n "$ANGELS" ] && IOS_JOBS="$IOS_JOBS $ANGELS"
-# MORE_JOBS="label ...": other iOS jobs added to the list for a run (the wallpaper's: com.apple.mediaserverd,
-# which decodes HEIC -- the posters' pictures -- for every process)
+# Sound: com.apple.mediaserverd always (it also decodes HEIC -- the posters' pictures -- for every process), with the
+# real Nano daemons: without them mediaserverd hangs in NanoRegistry (XPC to the Apple Watch's daemons; a stub
+# answering those services was not enough) and SpringBoard hangs with it. Leave them out with DROP_JOBS.
+IOS_JOBS="$IOS_JOBS com.apple.mediaserverd com.apple.nanoregistryd com.apple.nanoprefsyncd"
+# MORE_JOBS="label ...": other iOS jobs added to the list for a run (com.apple.ReportCrash
+# com.apple.osanalytics.osanalyticshelper: crash reports, with RC_JOBS=rc.jobs.crash)
 [ -n "$MORE_JOBS" ] && IOS_JOBS="$IOS_JOBS $MORE_JOBS"
 # DROP_JOBS="label ...": jobs left out for a run (com.apple.chronod: no widget extensions, run 326)
 for j in $DROP_JOBS; do IOS_JOBS=$(echo " $IOS_JOBS " | tr '\n\t' '  ' | sed "s/ $j / /g"); done
@@ -142,6 +146,11 @@ if [ -n "$APPLEID" ]; then
 	INJECT="$INJECT
 /redwood/lib/libredwood.mad.dylib mobileactivationd
 /redwood/lib/libredwood.kc.dylib akd accountsd itunesstored appstored"
+fi
+# APPGL="Name ...": those applications are started with OpenGL ES of ours (src/inject_appgl.c; wants GL=1)
+if [ -n "$APPGL" ]; then
+	INJECT="$INJECT
+/redwood/lib/libredwood-appgl.dylib $APPGL"
 fi
 mkdir -p obj
 
@@ -284,6 +293,11 @@ if [ -d $IOS/rootfs/usr/lib ]; then
 			$DYN -dynamiclib -install_name /redwood/lib/libredwood-gl.dylib -Iobj -framework CoreFoundation \
 				-framework IOKit -framework IOSurface -lobjc $M/libOSMesa.8.dylib -o obj/libredwood-gl.dylib \
 				src/eagl.c src/gl_osmesa.c
+			# APPGL="Name ...": OpenGL ES for those applications, by Mesa (src/inject_appgl.c)
+			if [ -n "$APPGL" ]; then
+				$DYN -dynamiclib -install_name /redwood/lib/libredwood-appgl.dylib -framework CoreFoundation \
+					-framework IOSurface -lobjc $M/libOSMesa.8.dylib -o obj/libredwood-appgl.dylib src/inject_appgl.c
+			fi
 			$DYN -framework CoreFoundation -framework IOKit $M/libOSMesa.8.dylib -o obj/gl_test src/gl_test.c
 			cp $M/libOSMesa.8.dylib obj/
 			# air_run draws with a Metal shader translated by the AIR frontend
@@ -364,6 +378,7 @@ if [ -d $IOS/rootfs/usr/lib ]; then
 		cp obj/gl_test root/bin/
 		[ -f obj/air_run ] && cp obj/air_run root/bin/
 		[ "$GL" = test ] || cp obj/libredwood-gl.dylib root/lib/
+		if [ -n "$APPGL" ] && [ -f obj/libredwood-appgl.dylib ]; then cp obj/libredwood-appgl.dylib root/lib/; fi
 	fi
 	# a program is not started with a library that is not there: it would not start at all
 	echo "$INJECT" | while read -r library names; do
@@ -639,6 +654,10 @@ if [ -f $IOS/system.manifest ] && [ -f $CACHE/dyld_shared_cache_arm64 ] &&
 		mkdir -p sysroot/fw/connsys
 		cp ../xnu-deps/build/connsys-fw/firmware/* sysroot/fw/connsys/
 	fi
+	# applications prepared by tools/a22-app.py in userland/extra-apps (git-ignored), baked into the system image
+	for app in extra-apps/*.app; do
+		[ -d "$app" ] && cp -a "$app" sysroot/Applications/
+	done
 	# the package manager's prefix, when tools/mk-jb.sh has fetched one: the Procursus bootstrap with
 	# Sileo in it, as /jb. It cannot live at /var/jb in the image -- /private/var is a memory
 	# filesystem made afresh at every boot -- so init copies it there (src/init.c, copy_tree).
