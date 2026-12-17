@@ -502,6 +502,7 @@ newest(struct head *out_head)
  * worth building, or whether iOS rewrites the volume faster than any such thing could help.
  */
 static uint64_t last_saved_at, changed_entries, changed_bytes;
+static unsigned changed_big_said;
 
 static char path[MAX_PATH];               /* the whole path, under ROOT */
 static struct { uint64_t ino; char path[LINK_PATH]; } *links;
@@ -642,6 +643,10 @@ pack_one(const char *relative, const struct stat *st)
 	if (last_saved_at != 0 && (uint64_t)st->st_mtimespec.tv_sec > last_saved_at) {
 		changed_entries++;
 		changed_bytes += size;
+		/* what changed and is big: the first 40 of a megabyte or more (to see what is remade at every boot) */
+		if (size >= (1u << 20) && changed_big_said++ < 40) {
+			printf("var_store: changed since the last save: %llu bytes %s\n", (unsigned long long)size, relative);
+		}
 	}
 	{
 		uint64_t xlen = pack_xattrs(&e.nxattr);

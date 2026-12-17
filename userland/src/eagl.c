@@ -170,6 +170,73 @@ say(const char *format, ...)
 	write(2, line, (size_t)n);
 }
 
+/*
+ * Boot-args fbt_at=SECONDS fbt_dur=SECONDS, as the display driver's (MiniIOMobileFramebuffer.cpp): in that window,
+ * the frames drawn here grouped by the time from the frame before's start (to 18 ms, 18-26, 26-35, longer), each
+ * group with how long its frames took here and how long since the frame before ended -- is a frame every 33 ms
+ * one that took longer than a refresh, or one that came late? Kept in the kernel's log ("!" lines).
+ */
+static uint64_t glt_from, glt_to, glt_last_began, glt_last_after;
+static bool glt_done;
+static uint32_t glt_n[4], glt_over[4], glt_max[4], glt_pauses;
+static uint64_t glt_sum[4][5];  /* this frame, before it for the IOSurfaces, handing on, waiting, since the frame before ended */
+
+static void
+glt_keep(const char *format, ...)
+{
+	char line[200] = "!";
+	va_list ap;
+
+	va_start(ap, format);
+	vsnprintf(line + 1, sizeof(line) - 1, format, ap);
+	va_end(ap);
+	sysctlbyname("kern.redwood.say", NULL, NULL, line, strlen(line));
+}
+
+static void
+glt_frame(uint64_t began, uint64_t after, uint64_t attaching, uint64_t flushing, uint64_t waiting)
+{
+	static const char *const names[4] = { "to 18 ms", "18-26 ms", "26-35 ms", "over 35 ms" };
+
+	if (glt_from == 0 || glt_done || after < glt_from) {
+		return;
+	}
+	if (after >= glt_to) {
+		glt_done = true;
+		glt_keep("glt: GL frames in the window, %u after a pause; per group: this frame | IOSurfaces before it | handing on | "
+		    "waiting | since the one before ended, averages in us", glt_pauses);
+		for (int g = 0; g < 4; g++) {
+			uint32_t n = glt_n[g] ? glt_n[g] : 1;
+
+			if (glt_n[g] != 0) {
+				glt_keep("glt: %s: %u frames, %u over 16 ms, the longest %u | %llu | %llu | %llu | %llu | %llu", names[g], glt_n[g],
+				    glt_over[g], glt_max[g], glt_sum[g][0] / n, glt_sum[g][1] / n, glt_sum[g][2] / n, glt_sum[g][3] / n,
+				    glt_sum[g][4] / n);
+			}
+		}
+		return;
+	}
+	if (glt_last_began != 0) {
+		uint64_t gap = began - glt_last_began, took = after - began;
+		int g = gap <= 18000 ? 0 : gap <= 26000 ? 1 : gap <= 35000 ? 2 : 3;
+
+		if (gap >= 90000) {
+			glt_pauses++;
+		} else {
+			glt_n[g]++;
+			glt_over[g] += took > 16000;
+			glt_max[g] = took > glt_max[g] ? (uint32_t)took : glt_max[g];
+			glt_sum[g][0] += took;
+			glt_sum[g][1] += attaching;
+			glt_sum[g][2] += flushing;
+			glt_sum[g][3] += waiting;
+			glt_sum[g][4] += began > glt_last_after ? began - glt_last_after : 0;
+		}
+	}
+	glt_last_began = began;
+	glt_last_after = after;
+}
+
 static void
 eagl_trace(const char *format, ...)
 {
@@ -1076,6 +1143,7 @@ frame_end(struct eagl *e, bool finished)
 	after = now_us();
 	e->in_frame = false;
 	e->frames++;
+	glt_frame(e->began, after, e->attaching, e->flushing, waited - before);
 	if (latency_lines) {
 		/* "tl: g FRAME began US ended US DRAWS": microseconds of mach_absolute_time (tools/latency.py) */
 		say("tl: g %u began %llu ended %llu %u\n", e->frames, e->began, after, e->draws);
@@ -4080,6 +4148,15 @@ install(void)
 			if (*argument == '-') {
 				trace_last = (unsigned)strtoul(argument + 1, NULL, 10);
 			}
+		}
+		if ((argument = strstr(arguments, "fbt_at=")) != NULL) {
+			uint64_t at = strtoull(argument + 7, NULL, 10), dur = 30;
+
+			if ((argument = strstr(arguments, "fbt_dur=")) != NULL) {
+				dur = strtoull(argument + 8, NULL, 10);
+			}
+			glt_from = at * 1000000;
+			glt_to = (at + dur) * 1000000;
 		}
 		if ((argument = strstr(arguments, "gltrace_at=")) != NULL) {
 			trace_at = now_us() + strtoull(argument + 11, NULL, 10) * 1000000;

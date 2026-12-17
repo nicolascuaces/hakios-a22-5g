@@ -1,0 +1,8 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# The framebuffer's cost, measured the same way every run (RC_JOBS=rc.jobs.fbtest, XNU_SECS=120): the screen unlocked
+# at 32 s, then from about 45 s twenty swipes between the home screen's pages, one every 1.5 s -- the same frames for
+# fbfit=0 and fbfit=4, to compare MiniIOMobileFramebuffer's "us each in the driver" and the frames a second. cputop
+# every 5 s.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/cputop 5 20
+/redwood/bin/rwtouch wait 32 swipe 0.5 0.985 0.5 0.3 250 wait 12 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250 wait 1.5 swipe 0.85 0.5 0.15 0.5 250 wait 1.5 swipe 0.15 0.5 0.85 0.5 250

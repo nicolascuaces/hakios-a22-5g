@@ -1,0 +1,10 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Performance runs (RC_JOBS=rc.jobs.perf, XNU_SECS=120): rc.jobs.unlock, plus cputop every 10 s for 100 s (who used
+# the cores, into the log), and near the end of the run (in the log's kept tail) what Mesa's shader cache holds in
+# /private/var/mobile/Library/Caches.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/cputop 10 10
+/bin/ps -A
+/redwood/bin/rwtouch wait 32 swipe 0.5 0.985 0.5 0.3 250 &
+/redwood/bin/rwtouch wait 55
+/bin/ls -laR /private/var/mobile/Library/Caches/mesa_shader_cache_db

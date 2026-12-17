@@ -94,11 +94,14 @@ IOS_JOBS=${JOBS-"
 	com.apple.notifyd com.apple.cfprefsd.xpc.daemon com.apple.cfprefsd.xpc.daemon.system com.apple.logd
 	com.apple.syslogd com.apple.distnoted.xpc.daemon com.apple.diagnosticd com.apple.fseventsd
 	com.apple.containermanagerd com.apple.containermanagerd.system com.apple.runningboardd
-	com.apple.backboardd com.apple.mobile.usermanagerd com.apple.mobilegestalt.xpc com.apple.lsd
+	com.apple.backboardd com.apple.mobile.usermanagerd com.apple.mobilegestalt.xpc com.apple.lsd com.apple.mobile.installd
 	com.apple.powerd com.apple.analyticsd com.apple.logd_helper
 	com.apple.iconservices.iconservicesagent com.apple.pluginkit.pkd
 	com.apple.SpringBoard com.apple.chronod com.apple.sleepd com.apple.mediaremoted
 "}
+# (com.apple.mobile.installd: without it lsd never finishes seeding the LaunchServices database -- "Database seeding is
+# incomplete, need to rebuild" at every boot, 20 s of lsd at 50-80% and containermanagerd at 20-30% with it; with it
+# the database is seeded once and later boots leave it alone -- runs o2-o4)
 # (com.apple.mediaremoted: without it SpringBoard's MediaRemote spins in its XPC handler -- two of the four
 # cores on an idle home screen once mediaserverd runs, and the widgets with it; run 328-329, 400% -> 14%)
 # WIFID=1: iOS's own Wi-Fi daemon as well, for Settings to have a Wi-Fi to show: the kernel answers it in

@@ -1,0 +1,33 @@
+--- a/src/gallium/drivers/panfrost/pan_disk_cache.c
++++ b/src/gallium/drivers/panfrost/pan_disk_cache.c
+@@ -163,6 +163,8 @@
+ #ifdef ENABLE_SHADER_CACHE
+    const char *renderer = screen->base.get_name(&screen->base);
+ 
++   char timestamp[41];
++#ifdef HAVE_DL_ITERATE_PHDR
+    const struct build_id_note *note =
+       build_id_find_nhdr_for_addr(panfrost_disk_cache_init);
+    assert(note && build_id_length(note) == 20); /* sha1 */
+@@ -170,8 +172,20 @@
+    const uint8_t *id_sha1 = build_id_data(note);
+    assert(id_sha1);
+ 
+-   char timestamp[41];
+    _mesa_sha1_format(timestamp, id_sha1);
++#else
++   /* Darwin (HakiOS): a Mach-O has no ELF build-id note, and build_id_find_nhdr_for_addr() would give NULL.
++    * The library is named instead by its path and modification time (dladdr), as radeonsi and others do:
++    * a new libOSMesa means a new cache. Without dladdr there is no cache at all. */
++   struct mesa_sha1 ctx;
++   uint8_t id_sha1[20];
++
++   _mesa_sha1_init(&ctx);
++   if (!disk_cache_get_function_identifier(panfrost_disk_cache_init, &ctx))
++      return;
++   _mesa_sha1_final(&ctx, id_sha1);
++   _mesa_sha1_format(timestamp, id_sha1);
++#endif
+ 
+    /* Consider any flags affecting the compile when caching */
+    uint64_t driver_flags = screen->dev.debug;

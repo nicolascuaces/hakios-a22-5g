@@ -57,6 +57,15 @@ redwood_gl_create(int version)
 	};
 	struct redwood_gl *gl = calloc(1, sizeof(*gl));
 
+	/*
+	 * Mesa's shader cache (tools/mk-mesa.sh builds it in, tools/mesa/panfrost-disk-cache-darwin.patch makes it
+	 * work on Mach-O): compiled shaders are kept in /private/var/mobile/Library/Caches/mesa_shader_cache_db, so an
+	 * effect is compiled once and not again at its next use, nor after a reboot when /private/var is kept (boot-arg
+	 * var_store=1). The window server runs as mobile: Mesa makes its directory there or has no cache at all.
+	 * Read when Mesa makes its screen, at the first context. glenv=MESA_SHADER_CACHE_DIR=... puts it elsewhere,
+	 * glenv=MESA_SHADER_CACHE_DISABLE=true turns it off.
+	 */
+	setenv("MESA_SHADER_CACHE_DIR", "/private/var/mobile/Library/Caches", 0);
 	if (gl != NULL && (gl->context = OSMesaCreateContextAttribs(attributes, NULL)) == NULL) {
 		free(gl);
 		gl = NULL;
