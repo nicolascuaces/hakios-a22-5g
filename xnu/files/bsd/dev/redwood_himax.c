@@ -221,9 +221,20 @@ static uint32_t fit;                    /* boot-arg fbfit: how the picture sits 
 #define ONE_CROP_X      ((ONE_W - PANEL_W) / 2)
 #define ONE_CROP_Y      ((ONE_H - PANEL_H) / 2)
 
+/*
+ * fb_zerocopy=1 (MiniIOMobileFramebuffer.cpp): the panel shows the 1125x2436 picture one to one from column fb_zc_x
+ * (16 unless said) and row 14, all of the panel's 2408 rows -- the touch goes to the same place of the picture.
+ */
+static uint32_t zc, zc_x = 16;
+#define ZC_ROWS         2408
+#define ZC_TOP          ((ONE_H - ZC_ROWS) / 2)
+
 static uint32_t
 picture_x(uint32_t x)
 {
+	if (zc) {
+		return (x * (PANEL_W - 1) / TOUCH_W + zc_x) * 65535 / (ONE_W - 1);
+	}
 	x = x * (PANEL_W - 1) / TOUCH_W;
 	if (fit == 4) {
 		return (x + ONE_CROP_X) * 65535 / (ONE_W - 1);
@@ -237,6 +248,9 @@ picture_x(uint32_t x)
 static uint32_t
 picture_y(uint32_t y)
 {
+	if (zc) {
+		return (y * (ZC_ROWS - 1) / TOUCH_H + ZC_TOP) * 65535 / (ONE_H - 1);
+	}
 	y = y * (PANEL_H - 1) / TOUCH_H;
 	if (fit == 4) {
 		return (y + ONE_CROP_Y) * 65535 / (ONE_H - 1);
@@ -416,6 +430,11 @@ himax_thread(__unused void *parameter, __unused wait_result_t result)
 	PE_parse_boot_argn("touch_poll_us", &poll_us, sizeof(poll_us));
 	PE_parse_boot_argn("fbfit", &fit, sizeof(fit));
 	PE_parse_boot_argn("himax_spi", &himax_spi, sizeof(himax_spi));
+	PE_parse_boot_argn("fb_zerocopy", &zc, sizeof(zc));
+	PE_parse_boot_argn("fb_zc_x", &zc_x, sizeof(zc_x));
+	if (zc_x > ONE_W - PANEL_W) {
+		zc_x = (ONE_W - PANEL_W) / 2;
+	}
 
 	/* boot-arg himax_cpu=N: this thread on processor N only (an A55: 0 or 3-6; 1 and 2 are the A76s), off the fast ones */
 	uint32_t on_cpu = ~0u;

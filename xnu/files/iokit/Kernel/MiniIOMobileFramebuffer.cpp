@@ -336,6 +336,23 @@ public:
 	uint32_t        fFlipPA[2];             /* each, the address OVL0 is given */
 	volatile uint32_t * fOvl;
 	void flipStart(void);
+	/* boot-arg fb_zerocopy=1 (A22, MT6833): the panel scans the frame's surface itself -- see zcStart() */
+	volatile uint32_t * fZcOvl;             /* disp_ovl0_2l, whose layer 0 LK's picture is read through */
+	volatile uint32_t * fZcRdma;            /* disp_rdma0: its FRAME_START is the refresh */
+	bool            fZcReady, fZcOn;        /* set up; the layer pointed at a surface now */
+	uint32_t        fZcSaved[5];            /* layer 0 as LK left it: con, size, off, pitch, addr */
+	uint32_t        fZcSize, fZcPitch;      /* what the layer was last given */
+	MiniIOSurface * fZcHeld;                /* the surface last given to the panel, held */
+	MiniIOSurface * fZcPrev;                /* ... and the one before it, held until the panel has taken the new one */
+	bool            fZcPending;             /* fZcHeld given, no refresh seen since: the panel may still read fZcPrev */
+	uint32_t        fZcFrames, fZcRefused[6], fZcVsyncOk, fZcVsyncLate;
+	uint64_t        fZcVsyncWait, fZcBlankWait;
+	uint32_t        fZcBlankMissed;
+	void zcStart(void);
+	void zcRestore(void);
+	bool zcTry(const uint8_t * swap, MiniIOSurface ** surfaces);
+	uint64_t zcMeasureRefresh(void);
+	uint64_t zcBlankUs(void) { uint64_t ns; absolutetime_to_nanoseconds(fZcBlankWait, &ns); return ns / 1000; }
 	uint32_t        fPanelWidth, fPanelHeight, fRowBytes;
 	uint32_t        fFillWidth, fCropX;         /* fbfit=2: the picture's width on the panel, and how much of it is cut off at each side */
 	uint32_t        fFillHeight, fCropY;        /* fbfit=4: the picture's height on the panel, and how much is cut off above and below */
@@ -450,6 +467,8 @@ setNumber(OSDictionary * dict, const char * key, uint64_t value)
 #define kFBTimingID     1
 #define kFBColorID      1
 
+static uint32_t gPanelRate16;           /* the panel's refresh as measured (fb_zerocopy), 16.16; 0 = not */
+
 void
 IOMobileFramebuffer::publishModes(void)
 {
@@ -459,7 +478,7 @@ IOMobileFramebuffer::publishModes(void)
 	OSDictionary * color = OSDictionary::withCapacity(8);
 	OSArray * timings = OSArray::withCapacity(1);
 	OSArray * colors = OSArray::withCapacity(1);
-	const uint32_t rate = refreshHz() << 16;                /* 16.16 fixed point */
+	const uint32_t rate = gPanelRate16 != 0 ? gPanelRate16 : refreshHz() << 16;      /* 16.16 fixed point */
 
 	if (timing == NULL || horizontal == NULL || vertical == NULL || color == NULL || timings == NULL || colors == NULL) {
 		return;
@@ -517,6 +536,319 @@ IOMobileFramebuffer::publishModes(void)
 extern "C" vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
 extern "C" vm_offset_t ml_io_map_wcomb(vm_offset_t phys_addr, vm_size_t size);
 static TUNABLE(uint32_t, gFlipOn, "fb_flip", 0);
+
+/*
+ * Boot-arg fb_zerocopy=1 (A22, MT6833; done first by hackios-lh8n on the same SoC): no copy of the frame at all. The
+ * display path reads LK's picture through layer 0 of disp_ovl0_2l (0x14006000, fb_probe=1: con 0x21ff, 1080x2408,
+ * 4352 bytes a row); that layer is pointed at the frame's own surface instead, one to one -- the overlay does not
+ * scale --, the 1125x2436 picture's middle 1080 (fb_zc_x=N: from column N, 16 by default, a multiple of 16 for the
+ * address's alignment; 22 would be the exact middle) by 2408 rows (14 cut at the top and at the bottom). Then the
+ * refresh is waited for: disp_rdma0's FRAME_START (0x14007000, status at +4, bit 1, cleared by writing 0), the
+ * panel's own, instead of this driver's beat -- after it the panel reads the new surface and the one before is free.
+ * Only for a frame of one layer whose surface is 1125x2436, four bytes a pixel, physically contiguous below 4 GB
+ * (surf_contig=1) and 128-byte rows (MiniIOSurface.cpp); any other is copied as before, the layer given back to LK's
+ * picture first. Nothing is written to the display path but layer 0's five registers and the RDMA's status.
+ */
+static TUNABLE(uint32_t, gZeroCopy, "fb_zerocopy", 0);
+static TUNABLE(uint32_t, gZeroCopyX, "fb_zc_x", 16);
+#define ZC_DISP                 0x14000000ULL
+#define ZC_OVL                  0x6000
+#define ZC_RDMA                 0x7000
+#define ZC_L0_CON               0x030
+#define ZC_L0_SIZE              0x038
+#define ZC_L0_OFF               0x03c
+#define ZC_L0_PITCH             0x044
+#define ZC_L0_ADDR              0xf40
+#define ZC_RDMA_STA             0x004
+#define ZC_FRAME_START          0x2u
+#define ZC_FRAME_END            0x4u
+extern uint32_t gSurfacesContig, gSurfacesNotContig;
+/*
+ * The panel's own refresh, measured at start (fb_zc_rate=0: not): CoreAnimation draws on a clock of its own at the
+ * rate the mode says (publishModes()), and a panel a little off 60 makes the two drift apart -- every so often a
+ * frame one refresh late (run z1: 132 of 585 frames 18-26 ms apart). 16.16 fixed point, 0 = not measured.
+ */
+static TUNABLE(uint32_t, gZeroCopyRate, "fb_zc_rate", 1);
+/* fb_zc_wait=1: wait for the refresh after every frame, as at first (runs z1-z3: the swap held back up to a refresh) */
+static TUNABLE(uint32_t, gZeroCopyWait, "fb_zc_wait", 0);
+/*
+ * fb_zc_blank=1 (default): the address changed only in the vertical blank. The overlay takes a new address at once,
+ * not at the next frame (seen in run z4: a line across the picture while swiping, the halves of two frames), so it is
+ * written right after disp_rdma0's FRAME_END: at 60 Hz the front porch is 1356 lines, some 5.9 ms with nothing read.
+ */
+static TUNABLE(uint32_t, gZeroCopyBlank, "fb_zc_blank", 1);
+static TUNABLE(uint32_t, gHz60, "fb_hz60", 0);
+#define ZC_DSI                  0x14013000ULL
+#define ZC_DSI_VSA              0x20
+#define ZC_DSI_VBP              0x24
+#define ZC_DSI_VFP              0x28
+#define ZC_DSI_VACT             0x2c
+
+void
+IOMobileFramebuffer::zcStart(void)
+{
+	volatile uint32_t * disp;
+
+	if (!gZeroCopy) {
+		return;
+	}
+	disp = (volatile uint32_t *) ml_io_map(ZC_DISP, 0x8000);
+	if (disp == NULL) {
+		redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: the display path could not be mapped");
+		return;
+	}
+	fZcOvl = disp + ZC_OVL / 4;
+	fZcRdma = disp + ZC_RDMA / 4;
+	fZcSaved[0] = fZcOvl[ZC_L0_CON / 4];
+	fZcSaved[1] = fZcOvl[ZC_L0_SIZE / 4];
+	fZcSaved[2] = fZcOvl[ZC_L0_OFF / 4];
+	fZcSaved[3] = fZcOvl[ZC_L0_PITCH / 4];
+	fZcSaved[4] = fZcOvl[ZC_L0_ADDR / 4];
+	if (fZcSaved[4] != (uint32_t) vinfo.v_physaddr || vinfo.v_physaddr == 0) {
+		redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: ovl0_2l layer 0 reads %#x, the console is at %#llx: not scanning surfaces",
+		    fZcSaved[4], (unsigned long long) vinfo.v_physaddr);
+		return;
+	}
+	fZcReady = true;
+	redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: ovl0_2l layer 0 con %#x size %#x pitch %#x at %#x; columns from %u",
+	    fZcSaved[0], fZcSaved[1], fZcSaved[3], fZcSaved[4], gZeroCopyX);
+	uint64_t period = gZeroCopyRate ? zcMeasureRefresh() : 0;
+
+	/*
+	 * Boot-arg fb_hz60=1: the panel to 60 Hz. LK leaves this one (hx83112f_fhdp_wt_dsi_vdo_cphy_90hz_jdi, video mode)
+	 * at 90 -- 89.448 measured, run z2 -- and Android switches it between 60 and 90 the way MediaTek's video-mode
+	 * panels are: the same pixel clock and more lines of vertical front porch (dsi@14013000, DSI_VFP_NL at 0x28).
+	 * CoreAnimation reaches 60, not 90: frames of a 60 Hz clock on a 90 Hz panel alternate one and two refreshes
+	 * (run z1: 132 of 585 frames 18-26 ms apart). Only if the vertical active lines read are the panel's 2408.
+	 */
+	if (gHz60 && period != 0) {
+		volatile uint32_t * dsi = (volatile uint32_t *) ml_io_map(ZC_DSI, 0x1000);
+
+		if (dsi != NULL) {
+			uint32_t vsa = dsi[ZC_DSI_VSA / 4], vbp = dsi[ZC_DSI_VBP / 4], vfp = dsi[ZC_DSI_VFP / 4], vact = dsi[ZC_DSI_VACT / 4];
+			uint64_t total = (uint64_t) vsa + vbp + vfp + vact, wanted = total * 16666667ULL / period;
+			uint32_t vfp60 = (uint32_t) (wanted - vsa - vbp - vact);
+
+			redwood_keep("MiniIOMobileFramebuffer: fb_hz60: dsi start %#x mode %#x vsa %u vbp %u vfp %u vact %u (%llu lines); "
+			    "for 60: vfp %u", dsi[0x00 / 4], dsi[0x14 / 4], vsa, vbp, vfp, vact, total, vfp60);
+			if (vact == (fZcSaved[1] >> 16) && vfp60 > vfp && vfp60 < 8 * total) {
+				dsi[ZC_DSI_VFP / 4] = vfp60;
+				__builtin_arm_dsb(0xf);
+				IOSleep(50);
+				period = zcMeasureRefresh();
+				redwood_keep("MiniIOMobileFramebuffer: fb_hz60: vfp %u now (reads %u), %llu ns", vfp60, dsi[ZC_DSI_VFP / 4], period);
+				/* a second step from what that gave (run z3: 60.717 from the first): the lines are not all as long */
+				if (period != 0) {
+					uint64_t total60 = (uint64_t) vsa + vbp + vfp60 + vact, again = total60 * 16666667ULL / period;
+					uint32_t vfp2 = (uint32_t) (again - vsa - vbp - vact);
+
+					if (vfp2 > vfp && vfp2 < 8 * total) {
+						dsi[ZC_DSI_VFP / 4] = vfp2;
+						__builtin_arm_dsb(0xf);
+						IOSleep(50);
+						period = zcMeasureRefresh();
+						redwood_keep("MiniIOMobileFramebuffer: fb_hz60: vfp %u then, %llu ns", vfp2, period);
+					}
+				}
+			} else {
+				redwood_keep("MiniIOMobileFramebuffer: fb_hz60: not what was expected: left at it was");
+			}
+		}
+	}
+	if (period != 0) {
+		gPanelRate16 = (uint32_t) ((65536ULL * NSEC_PER_SEC + period / 2) / period);
+		redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: the panel refreshes every %llu ns: %u.%03u a second, told to "
+		    "CoreAnimation", period, gPanelRate16 >> 16, (uint32_t) (((uint64_t) (gPanelRate16 & 0xffff) * 1000) >> 16));
+	}
+}
+
+/* The panel's refresh in nanoseconds, from twelve of disp_rdma0's FRAME_STARTs (the first two not counted); 0 if not seen. */
+uint64_t
+IOMobileFramebuffer::zcMeasureRefresh(void)
+{
+	uint64_t at[12], period;
+	unsigned seen = 0;
+
+	for (unsigned n = 0; n < 12; n++) {
+		fZcRdma[ZC_RDMA_STA / 4] = 0;
+		__builtin_arm_dsb(0xf);
+		for (unsigned us = 0; us < 40000; us += 20) {
+			if ((fZcRdma[ZC_RDMA_STA / 4] & ZC_FRAME_START) != 0) {
+				at[seen++] = mach_absolute_time();
+				break;
+			}
+			IODelay(20);
+		}
+		if (seen != n + 1) {
+			redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: the refresh could not be measured (%u of 12 seen)", seen);
+			return 0;
+		}
+	}
+	absolutetime_to_nanoseconds(at[11] - at[1], &period);
+	return period / 10;
+}
+
+/* the layer as LK left it, showing the console's framebuffer again (before a frame that is copied) */
+void
+IOMobileFramebuffer::zcRestore(void)
+{
+	if (!fZcOn) {
+		return;
+	}
+	fZcOvl[ZC_L0_SIZE / 4] = fZcSaved[1];
+	fZcOvl[ZC_L0_OFF / 4] = fZcSaved[2];
+	fZcOvl[ZC_L0_PITCH / 4] = fZcSaved[3];
+	fZcOvl[ZC_L0_ADDR / 4] = fZcSaved[4];
+	__builtin_arm_dsb(0xf);
+	fZcOn = false;
+	fZcSize = fZcPitch = 0;
+	if (fZcHeld != NULL || fZcPrev != NULL) {
+		/* (held until the panel is surely off them: one refresh) */
+		IOSleep(17);
+		MiniIOSurface * held[2] = { fZcHeld, fZcPrev };
+
+		for (unsigned i = 0; i < 2; i++) {
+			if (held[i] != NULL) {
+				MiniIOSurfaceUse(held[i], -1);
+				MiniIOSurfaceDrop(held[i]);
+			}
+		}
+		fZcHeld = fZcPrev = NULL;
+		fZcPending = false;
+	}
+}
+
+/* The frame's surface onto the panel without a copy, if it is one that can be; then the refresh waited for. */
+bool
+IOMobileFramebuffer::zcTry(const uint8_t * swap, MiniIOSurface ** surfaces)
+{
+	MiniIOSurface * s = surfaces[0], * before;
+	IOByteCount segment = 0;
+	addr64_t phys;
+	uint32_t rows, cols, x, y, size, address, why = 0;
+	uint64_t total, waited;
+
+	for (unsigned layer = 1; layer < SWAP_LAYERS && why == 0; layer++) {
+		why = surfaces[layer] != NULL || swapWord(swap, SWAP_SURFACE(layer)) != 0 ? 1 : 0;      /* more than one layer */
+	}
+	if (why == 0 && (s == NULL || s->info.bytesPerElement != 4 || s->info.planeCount != 0 || s->memory == NULL ||
+	    s->client != NULL)) {
+		why = 2;                /* not a surface of its own pixels, four bytes each */
+	}
+	cols = fZcSaved[1] & 0xffff;
+	rows = fZcSaved[1] >> 16;
+	if (why == 0 && (s->info.width < cols || s->info.height < rows || (s->info.bytesPerRow & 127) != 0)) {
+		why = 3;                /* smaller than the panel, or rows not of 128 bytes */
+	}
+	x = why == 0 ? (gZeroCopyX <= s->info.width - cols ? gZeroCopyX : (s->info.width - cols) / 2) : 0;
+	y = why == 0 ? (s->info.height - rows) / 2 : 0;
+	if (why == 0) {
+		total = (uint64_t) s->info.offset + (uint64_t) s->info.bytesPerRow * s->info.height;
+		phys = s->memory->getPhysicalSegment(PAGE_SIZE, &segment, kIOMemoryMapperNone);
+		if (phys == 0 || (uint64_t) segment < total || phys + total > 0xffffffffULL) {
+			why = 4;        /* not physically contiguous below 4 GB */
+		} else {
+			address = (uint32_t) (phys + s->info.offset + (uint64_t) y * s->info.bytesPerRow + (uint64_t) x * 4);
+		}
+	}
+	if (why != 0) {
+		fZcRefused[why]++;
+		return false;
+	}
+	if (!fGraphics) {
+		fGraphics = true;
+		PE_initialize_console(NULL, kPEGraphicsMode);
+	}
+	/*
+	 * The refresh is not waited for after the frame (fb_zc_wait=0): the swap goes back to its maker at once, and the
+	 * surface before is let go once the panel has started a refresh past the new address -- waited for here only if
+	 * the frame before has not been taken yet, so that the panel is never more than one frame behind.
+	 */
+	if (fZcPending) {
+		waited = mach_absolute_time();
+		bool seen = (fZcRdma[ZC_RDMA_STA / 4] & ZC_FRAME_START) != 0;
+
+		for (unsigned ms = 0; ms < 40 && !seen; ms++) {
+			IOSleep(1);
+			seen = (fZcRdma[ZC_RDMA_STA / 4] & ZC_FRAME_START) != 0;
+		}
+		fZcVsyncWait += mach_absolute_time() - waited;
+		fZcVsyncOk += seen;
+		fZcVsyncLate += !seen;
+		fZcPending = false;
+		if (fZcPrev != NULL) {
+			MiniIOSurfaceUse(fZcPrev, -1);
+			MiniIOSurfaceDrop(fZcPrev);
+			fZcPrev = NULL;
+		}
+	}
+	before = fZcHeld;
+	if (before == s && fZcOn) {
+		/* (the same surface again: the panel reads it already) */
+		fZcFrames++;
+		return true;
+	}
+	(void) MiniIOSurfaceCopy(s->sid);               /* held while the panel may read it */
+	MiniIOSurfaceUse(s, 1);
+	size = (rows << 16) | cols;
+	if (!fZcOn || fZcSize != size || fZcPitch != s->info.bytesPerRow) {
+		fZcOvl[ZC_L0_SIZE / 4] = size;
+		fZcOvl[ZC_L0_OFF / 4] = 0;
+		fZcOvl[ZC_L0_PITCH / 4] = s->info.bytesPerRow;
+		fZcSize = size;
+		fZcPitch = s->info.bytesPerRow;
+	}
+	if (gZeroCopyBlank) {
+		/* the end of the frame being read, looked for every millisecond: the address is written into the blank after it */
+		uint64_t blank = mach_absolute_time();
+		bool ended = false;
+
+		fZcRdma[ZC_RDMA_STA / 4] = 0;
+		__builtin_arm_dsb(0xf);
+		for (unsigned ms = 0; ms < 40 && !ended; ms++) {
+			ended = (fZcRdma[ZC_RDMA_STA / 4] & ZC_FRAME_END) != 0;
+			if (!ended) {
+				IOSleep(1);
+			}
+		}
+		fZcBlankWait += mach_absolute_time() - blank;
+		fZcBlankMissed += !ended;
+	}
+	fZcOvl[ZC_L0_ADDR / 4] = address;
+	__builtin_arm_dsb(0xf);
+	/* cleared after the address is written: a refresh seen from now on has the new one (one too many is only safe) */
+	fZcRdma[ZC_RDMA_STA / 4] = 0;
+	__builtin_arm_dsb(0xf);
+	fZcOn = true;
+	fZcHeld = s;
+	fZcPrev = before;
+	fZcPending = true;
+	if (gZeroCopyWait) {
+		waited = mach_absolute_time();
+		bool seen = false;
+
+		for (unsigned ms = 0; ms < 40 && !seen; ms++) {
+			seen = (fZcRdma[ZC_RDMA_STA / 4] & ZC_FRAME_START) != 0;
+			if (!seen) {
+				IOSleep(1);
+			}
+		}
+		fZcVsyncWait += mach_absolute_time() - waited;
+		fZcVsyncOk += seen;
+		fZcVsyncLate += !seen;
+		fZcPending = false;
+		if (fZcPrev != NULL) {
+			MiniIOSurfaceUse(fZcPrev, -1);
+			MiniIOSurfaceDrop(fZcPrev);
+			fZcPrev = NULL;
+		}
+	}
+	if (fZcFrames++ == 0) {
+		redwood_keep("MiniIOMobileFramebuffer: fb_zerocopy: the first frame scanned as it is: surface %u %ux%u, %u bytes a row, "
+		    "at %#x (from column %u, row %u)", s->sid, s->info.width, s->info.height, s->info.bytesPerRow, address, x, y);
+	}
+	return true;
+}
 
 void
 IOMobileFramebuffer::flipStart(void)
@@ -750,6 +1082,7 @@ IOMobileFramebuffer::start(IOService * provider)
 		    fCropX, fCropY);
 	}
 	flipStart();
+	zcStart();
 	fColumn = IONewZero(uint32_t, fPanelWidth);
 	fColumnWeight = IONewZero(uint16_t, fPanelWidth);
 	fDiff = gDiff != 0;
@@ -1574,7 +1907,12 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 
 	fStatWaiting += mach_absolute_time() - began;
 	began = ready = mach_absolute_time();
-	if (gOnTheBeat) {
+	bool direct = fZcReady && zcTry(swap, surfaces);
+
+	if (!direct) {
+		zcRestore();
+	}
+	if (gOnTheBeat && !direct) {
 		uint64_t period, aim, next;
 
 		nanoseconds_to_absolutetime(NSEC_PER_SEC / refreshHz(), &period);
@@ -1624,7 +1962,7 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 	if (fFlip) {
 		fBase = fFlipVA[fFront ^ 1];    /* (the picture not on the panel) */
 	}
-	for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
+	for (unsigned layer = 0; !direct && layer < SWAP_LAYERS; layer++) {
 		uint32_t sid = swapWord(swap, SWAP_SURFACE(layer));
 		int32_t src[4], dst[4];
 		MiniIOSurface * s;
@@ -1741,6 +2079,17 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 		    fStatFrames * NSEC_PER_SEC / nanos, drawing / fStatFrames / NSEC_PER_USEC,
 		    waiting / fStatFrames / NSEC_PER_USEC, fStatOnBeat, fStatOnBeat ? beat / fStatOnBeat / NSEC_PER_USEC : 0,
 		    fStatHeld, fStatLost, fStatSwapsLate);
+		if (fZcReady) {
+			uint64_t vs;
+
+			absolutetime_to_nanoseconds(fZcVsyncWait, &vs);
+			IOLog("MiniIOMobileFramebuffer: fb_zerocopy: %u frames scanned as they are; copied: %u of more layers, %u of "
+			    "another kind, %u of another size, %u not contiguous; refreshes %u seen, %u not within 40 ms, %llu us "
+			    "waited on average; surfaces contiguous %u, not %u; %llu us a frame waited for the blank, %u blanks not seen\n",
+			    fZcFrames, fZcRefused[1], fZcRefused[2], fZcRefused[3],
+			    fZcRefused[4], fZcVsyncOk, fZcVsyncLate, (fZcVsyncOk + fZcVsyncLate) ? vs / 1000 / (fZcVsyncOk + fZcVsyncLate) : 0,
+			    gSurfacesContig, gSurfacesNotContig, fZcFrames ? zcBlankUs() / fZcFrames : 0, fZcBlankMissed);
+		}
 		if (recorded != NULL) {
 			/* what this frame looks like, for a run nobody watches: its average colour, and how much of it is not black */
 			uint64_t sum[3] = { 0, 0, 0 };

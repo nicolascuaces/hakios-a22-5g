@@ -77,9 +77,17 @@ enum {
 #define MINISURF_TABLE_SIZE     16384
 #define MINISURF_MAX_DIMENSION  16384
 #define MINISURF_MAX_ALLOC      (512u << 20)
-#define MINISURF_ROW_ALIGN      64
+/*
+ * 128, not 64: MT6833's overlay (disp_ovl0_2l) scanning a surface directly (fb_zerocopy=1) streaks with rows of 64
+ * bytes' alignment -- 1125 pixels at 4544 bytes a row -- and does not at 128 (4608): found by hackios-lh8n on the
+ * same SoC. The GPU is told through rowAlignMask, the rest goes by what bytesPerRow says.
+ */
+#define MINISURF_ROW_ALIGN      128
 /* boot-arg surf_align=0: a row as long as the client asks for, as it was */
 static TUNABLE(uint32_t, gRowAlignAsked, "surf_align", 1);
+static TUNABLE(uint32_t, gSurfaceContig, "surf_contig", 0);
+extern "C" void FlushPoC_DcacheRegion(vm_offset_t va, size_t length);
+uint32_t gSurfacesContig, gSurfacesNotContig;   /* (said by MiniIOMobileFramebuffer.cpp with fb_zerocopy) */
 
 #define FOURCC(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
 
@@ -207,6 +215,24 @@ surfaceMemory(vm_size_t bytes)
 		IOLockUnlock(gSurfaceKeptLock);
 		if (memory != NULL && !clear) {
 			bzero(memory->getBytesNoCopy(), gSurfaceClear ? bytes : PAGE_SIZE);
+		}
+	}
+	/*
+	 * Boot-arg surf_contig=1: a big surface (a whole screen's, 8 MB or more) in physically contiguous memory below
+	 * 4 GB, for the display to scan it as it is (fb_zerocopy=1: one 32-bit address, MiniIOMobileFramebuffer.cpp).
+	 * When there is no such piece the memory is made as before, and the frame is copied as before.
+	 */
+	if (memory == NULL && gSurfaceContig && bytes >= (8ull << 20)) {
+		memory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
+		    kIODirectionInOut | kIOMemoryKernelUserShared | kIOMemoryPhysicallyContiguous, bytes, 0x00000000fffff000ULL);
+		if (memory != NULL) {
+			bzero(memory->getBytesNoCopy(), bytes);         /* (all zeroes, as the other way gives) ... */
+			/* ... and out of this processor's cache now: lines of it written back later would land over what the GPU
+			 * draws there, which the display reads from memory */
+			FlushPoC_DcacheRegion((vm_offset_t) memory->getBytesNoCopy(), bytes);
+			gSurfacesContig++;
+		} else {
+			gSurfacesNotContig++;
 		}
 	}
 	if (memory == NULL) {
