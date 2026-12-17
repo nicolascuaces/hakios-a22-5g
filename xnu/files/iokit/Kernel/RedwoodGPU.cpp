@@ -185,6 +185,15 @@ static struct {
 	uint64_t making;                        /* ... and the time it took to make the others */
 } gGPUStat;
 
+/* a22-iokitstat: totals over all clients, for the kernel's memory report (emmc_stat) */
+static uint64_t gGPULive, gGPUKept;
+extern "C" void
+RedwoodGPUUsage(uint64_t * live, uint64_t * kept)
+{
+	*live = gGPULive;
+	*kept = gGPUKept;
+}
+
 /* Wait for the 3D core to be done with submission `fence`; with the lock held, which is let go of while waiting. */
 static bool
 gpuWait(uint32_t fence, uint64_t milliseconds)
@@ -520,6 +529,7 @@ RedwoodGPUUserClient::freeBuffer(struct gpu_buffer * b)
 	b->surface = NULL;
 	fBufferCount--;
 	fBufferBytes -= b->size;
+	gGPULive -= b->size;
 }
 
 /* The buffers that were given back early and that the GPU is done with now: freed. With the lock held. */
@@ -648,6 +658,7 @@ RedwoodGPUUserClient::newBuffer(IOMemoryDescriptor * memory, uint64_t from, uint
 	b->surface = NULL;
 	fBufferCount++;
 	fBufferBytes += size;
+	gGPULive += size;
 	return b;
 }
 
@@ -665,6 +676,7 @@ RedwoodGPUUserClient::dropKept(struct gpu_kept * k)
 	k->memory->release();
 	k->memory = NULL;
 	fKeptBytes -= k->size;
+	gGPUKept -= k->size;
 }
 
 /* With the lock held, the GPU done with the buffer: kept if it is worth it (those kept longest make way). */
@@ -700,6 +712,7 @@ RedwoodGPUUserClient::keep(IOMemoryDescriptor * memory, uint8_t * kernel, uint64
 	place->flags = flags;
 	place->since = mach_absolute_time();
 	fKeptBytes += size;
+	gGPUKept += size;
 	return true;
 }
 
@@ -744,9 +757,11 @@ RedwoodGPUUserClient::gemNew(struct msm_gem_new * request)
 			fNextBuffer = h + 1;
 			fBufferCount++;
 			fBufferBytes += size;
+			gGPULive += size;
 			request->handle = h + 1;
 			found->memory = NULL;
 			fKeptBytes -= size;
+			gGPUKept -= size;
 			gGPUStat.given_again++;
 			IOLockUnlock(gGPULock);
 			if (gGPUKeep == 2) {

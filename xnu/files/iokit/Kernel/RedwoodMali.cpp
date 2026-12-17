@@ -51,6 +51,16 @@ void MiniIOMobileFramebufferShow(const uint8_t * pixels, uint32_t width, uint32_
 
 /* what programs have done with the GPU so far, for bsd/dev/redwood_mali.c to repeat in the log */
 uint32_t gMaliClients, gMaliBuffers, gMaliSubmits, gMaliFailed, gMaliShown;
+
+/* a22-iokitstat2: buffers the programs asked for (not screen surfaces), for emmc_stat */
+static uint64_t gMaliOwnBytes;
+static uint32_t gMaliOwnCount;
+extern "C" void
+RedwoodMaliUsage(uint32_t * count, uint64_t * bytes)
+{
+	*count = gMaliOwnCount;
+	*bytes = gMaliOwnBytes;
+}
 /* the first buffers ever made, for matching a GPU fault's address to one of them */
 struct mali_made { uint64_t address, size; uint32_t asked, flags; };
 struct mali_made gMaliMade[32];
@@ -259,6 +269,10 @@ RedwoodMaliUserClient::freeBuffer(struct mali_buffer * b)
 		(void)redwood_mali_wait(b->last_seq, 2ull * NSEC_PER_SEC);
 	}
 	redwood_mali_unmap(b->address, b->size);
+	if (b->surface == NULL) {
+		gMaliOwnBytes -= b->size;
+		gMaliOwnCount--;
+	}
 	b->memory->release();
 	if (b->surface != NULL) {
 		MiniIOSurfaceDrop(b->surface);
@@ -339,6 +353,8 @@ RedwoodMaliUserClient::createBO(struct drm_panfrost_create_bo * request)
 		return kIOReturnNoMemory;
 	}
 	b->memory = memory;
+	gMaliOwnBytes += b->size;
+	gMaliOwnCount++;
 	request->offset = b->address;
 	redwood_mali_tag(b->address, 1, 0, 0, 0, 0, 0);
 	return kIOReturnSuccess;

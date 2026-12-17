@@ -1,7 +1,7 @@
-diff --git a/Makefile b/Makefile
+diff --git c/Makefile w/Makefile
 index e78d8476c346..eca14d325197 100644
---- a/Makefile
-+++ b/Makefile
+--- c/Makefile
++++ w/Makefile
 @@ -143,8 +143,8 @@ installsrc:
  
  else ifneq ($(findstring xnu_tests,$(RC_ProjectName)),)
@@ -35,20 +35,20 @@ index e78d8476c346..eca14d325197 100644
  MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
  
  TOP_TARGETS = \
-diff --git a/SETUP/config/doconf b/SETUP/config/doconf
+diff --git c/SETUP/config/doconf w/SETUP/config/doconf
 index 222158a93918..68bb0f3e56bf 100755
---- a/SETUP/config/doconf
-+++ b/SETUP/config/doconf
+--- c/SETUP/config/doconf
++++ w/SETUP/config/doconf
 @@ -1,4 +1,4 @@
 -#!/bin/csh -f
 +#!/usr/bin/env -S csh -f
  set path = ($path .)
  ######################################################################
  # HISTORY
-diff --git a/bsd/conf/Makefile.arm64 b/bsd/conf/Makefile.arm64
+diff --git c/bsd/conf/Makefile.arm64 w/bsd/conf/Makefile.arm64
 index a4d25040f38f..aad72993d139 100644
---- a/bsd/conf/Makefile.arm64
-+++ b/bsd/conf/Makefile.arm64
+--- c/bsd/conf/Makefile.arm64
++++ w/bsd/conf/Makefile.arm64
 @@ -5,6 +5,11 @@
  # Inline assembly doesn't interact well with LTO
  fbt_arm.o_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
@@ -61,11 +61,11 @@ index a4d25040f38f..aad72993d139 100644
  kern_csr.o_INCFLAGS += -I$(SRCROOT)/osfmk
  kern_debug.o_INCFLAGS += -I$(SRCROOT)/osfmk
  
-diff --git a/bsd/conf/files b/bsd/conf/files
-index 44274016a4cf..4ab7ca03b301 100644
---- a/bsd/conf/files
-+++ b/bsd/conf/files
-@@ -109,6 +109,50 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
+diff --git c/bsd/conf/files w/bsd/conf/files
+index 44274016a4cf..fc20686e4d08 100644
+--- c/bsd/conf/files
++++ w/bsd/conf/files
+@@ -109,6 +109,58 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
  bsd/dev/unix_startup.c			standard
  
  bsd/dev/monotonic.c optional monotonic
@@ -73,6 +73,14 @@ index 44274016a4cf..4ab7ca03b301 100644
 +bsd/dev/redwood_virtio_input.c	standard
 +bsd/dev/redwood_goodix.c	standard
 +bsd/dev/redwood_tcm.c	standard
++bsd/dev/redwood_himax.c	standard
++bsd/dev/redwood_a22keys.c	standard
++bsd/dev/redwood_a22connsys.c	standard
++bsd/dev/redwood_a22wifi.c	standard
++bsd/dev/redwood_a22audio.c	standard
++bsd/dev/redwood_a22charge.c	standard
++bsd/dev/redwood_a22sensors.c	standard
++bsd/dev/redwood_a22bl.c	standard
 +bsd/dev/redwood_mtkkeys.c	standard
 +bsd/dev/redwood_mali.c	standard
 +bsd/dev/redwood_connsys.c	standard
@@ -116,7 +124,7 @@ index 44274016a4cf..4ab7ca03b301 100644
  bsd/dev/dev_perfmon.c optional config_perfmon
  
  bsd/libkern/crc32.c			standard
-@@ -155,6 +199,14 @@ bsd/miscfs/devfs/devfs_vfsops.c		optional devfs
+@@ -155,6 +207,14 @@ bsd/miscfs/devfs/devfs_vfsops.c		optional devfs
  bsd/miscfs/mockfs/mockfs_fsnode.c	optional mockfs
  bsd/miscfs/mockfs/mockfs_vfsops.c	optional mockfs
  bsd/miscfs/mockfs/mockfs_vnops.c	optional mockfs
@@ -131,7 +139,7 @@ index 44274016a4cf..4ab7ca03b301 100644
  
  bsd/miscfs/routefs/routefs_ops.c	optional routefs
  
-@@ -361,6 +413,7 @@ bsd/security/audit/audit_syscalls.c		standard
+@@ -361,6 +421,7 @@ bsd/security/audit/audit_syscalls.c		standard
  bsd/security/audit/audit_worker.c		optional config_audit
  
  bsd/pthread/pthread_shims.c		standard
@@ -139,7 +147,7 @@ index 44274016a4cf..4ab7ca03b301 100644
  bsd/pthread/pthread_priority.c		standard
  bsd/pthread/pthread_workqueue.c		standard
  
-@@ -383,6 +436,7 @@ bsd/kern/kern_debug.c			standard
+@@ -383,6 +444,7 @@ bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
  bsd/kern/kern_descrip.c			standard
  bsd/kern/kern_guarded.c			standard
@@ -147,10 +155,10 @@ index 44274016a4cf..4ab7ca03b301 100644
  bsd/kern/kern_event.c			standard
  bsd/kern/kern_control.c			optional networking
  bsd/kern/kern_exec.c			standard
-diff --git a/bsd/dev/arm/km.c b/bsd/dev/arm/km.c
+diff --git c/bsd/dev/arm/km.c w/bsd/dev/arm/km.c
 index fd7a94b20794..69eaceedd248 100644
---- a/bsd/dev/arm/km.c
-+++ b/bsd/dev/arm/km.c
+--- c/bsd/dev/arm/km.c
++++ w/bsd/dev/arm/km.c
 @@ -205,6 +205,15 @@ kmioctl(dev_t dev, u_long cmd, caddr_t data, int flag, proc_t p)
  		error = EINVAL;
  		break;
@@ -186,10 +194,10 @@ index fd7a94b20794..69eaceedd248 100644
  		}
  		if (cc > 1) {
  			console_write((char *)buf, cc);
-diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+diff --git c/bsd/dev/arm/systemcalls.c w/bsd/dev/arm/systemcalls.c
 index 7fd9be1a5f38..231a58c622db 100644
---- a/bsd/dev/arm/systemcalls.c
-+++ b/bsd/dev/arm/systemcalls.c
+--- c/bsd/dev/arm/systemcalls.c
++++ w/bsd/dev/arm/systemcalls.c
 @@ -36,6 +36,58 @@
  #include <security/mac_framework.h>
  #endif
@@ -260,10 +268,10 @@ index 7fd9be1a5f38..231a58c622db 100644
  #if CONFIG_MACF
  skip_syscall:
  #endif /* CONFIG_MACF */
-diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+diff --git c/bsd/dev/memdev.c w/bsd/dev/memdev.c
 index 3e6bffa8c48e..43cffb98bdcc 100644
---- a/bsd/dev/memdev.c
-+++ b/bsd/dev/memdev.c
+--- c/bsd/dev/memdev.c
++++ w/bsd/dev/memdev.c
 @@ -159,7 +159,8 @@ static const struct cdevsw mdevcdevsw = {
  
  struct mdev {
@@ -331,10 +339,10 @@ index 3e6bffa8c48e..43cffb98bdcc 100644
  void
  mdevremoveall(void)
  {
-diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+diff --git c/bsd/kern/bsd_init.c w/bsd/kern/bsd_init.c
 index 4df41ba1f61b..4d91a3cdc6ea 100644
---- a/bsd/kern/bsd_init.c
-+++ b/bsd/kern/bsd_init.c
+--- c/bsd/kern/bsd_init.c
++++ w/bsd/kern/bsd_init.c
 @@ -147,6 +147,14 @@
  #include <net/if_ether.h>               /* for ether_family_init() */
  #include <net/if_gif.h>                 /* for gif_init() */
@@ -375,10 +383,10 @@ index 4df41ba1f61b..4d91a3cdc6ea 100644
  	}
  #endif /* DEVFS */
  
-diff --git a/bsd/kern/decmpfs.c b/bsd/kern/decmpfs.c
+diff --git c/bsd/kern/decmpfs.c w/bsd/kern/decmpfs.c
 index 95192dd62449..b00da803b5b4 100644
---- a/bsd/kern/decmpfs.c
-+++ b/bsd/kern/decmpfs.c
+--- c/bsd/kern/decmpfs.c
++++ w/bsd/kern/decmpfs.c
 @@ -515,7 +515,7 @@ decmpfs_fetch_compressed_header(vnode_t vp, decmpfs_cnode *cp, decmpfs_header **
  	const bool no_additional_data = ((cp != NULL)
  	    && (cp->cmp_type != 0)
@@ -388,10 +396,10 @@ index 95192dd62449..b00da803b5b4 100644
  	decmpfs_header *hdr = NULL;
  
  	/*
-diff --git a/bsd/kern/kern_cs.c b/bsd/kern/kern_cs.c
+diff --git c/bsd/kern/kern_cs.c w/bsd/kern/kern_cs.c
 index 43b1ea6c6303..75d027b3b7a3 100644
---- a/bsd/kern/kern_cs.c
-+++ b/bsd/kern/kern_cs.c
+--- c/bsd/kern/kern_cs.c
++++ w/bsd/kern/kern_cs.c
 @@ -401,18 +401,17 @@ cs_valid(struct proc *p)
  int
  cs_require_lv(struct proc *p)
@@ -422,10 +430,10 @@ index 43b1ea6c6303..75d027b3b7a3 100644
  	return 0;
  }
  
-diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+diff --git c/bsd/kern/kern_exec.c w/bsd/kern/kern_exec.c
 index 1d71c66629fb..f8d59ec2ef22 100644
---- a/bsd/kern/kern_exec.c
-+++ b/bsd/kern/kern_exec.c
+--- c/bsd/kern/kern_exec.c
++++ w/bsd/kern/kern_exec.c
 @@ -1157,6 +1157,9 @@ SYSCTL_PROC(_vm, OID_AUTO, shared_region_control,
   *		activators should not be given the opportunity to attempt
   *		to activate the image.
@@ -763,10 +771,10 @@ index 1d71c66629fb..f8d59ec2ef22 100644
  	if (0 == error) {
  		/*
  		 * Update the new process's signature-dependent process state.
-diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+diff --git c/bsd/kern/kern_exit.c w/bsd/kern/kern_exit.c
 index 1161432246f9..9b05334ff41b 100644
---- a/bsd/kern/kern_exit.c
-+++ b/bsd/kern/kern_exit.c
+--- c/bsd/kern/kern_exit.c
++++ w/bsd/kern/kern_exit.c
 @@ -1314,6 +1314,17 @@ sysctl_initproc_spawned(struct sysctl_oid *oidp, __unused void *arg1, __unused i
  	}
  	return sysctl_handle_int(oidp, &initproc_spawned, 0, req);
@@ -838,10 +846,10 @@ index 1161432246f9..9b05334ff41b 100644
  	proc_lock(p);
  	proc_transstart(p, 1, 0);
  	if (!(p->p_lflag & P_LEXIT)) {
-diff --git a/bsd/kern/kern_memorystatus.c b/bsd/kern/kern_memorystatus.c
+diff --git c/bsd/kern/kern_memorystatus.c w/bsd/kern/kern_memorystatus.c
 index 1750d3a52d3c..9947cb2421da 100644
---- a/bsd/kern/kern_memorystatus.c
-+++ b/bsd/kern/kern_memorystatus.c
+--- c/bsd/kern/kern_memorystatus.c
++++ w/bsd/kern/kern_memorystatus.c
 @@ -222,6 +222,15 @@ MACRO_END
  
  /* General tunables */
@@ -900,10 +908,10 @@ index 1750d3a52d3c..9947cb2421da 100644
  #endif
  }
  
-diff --git a/bsd/kern/kern_priv.c b/bsd/kern/kern_priv.c
+diff --git c/bsd/kern/kern_priv.c w/bsd/kern/kern_priv.c
 index 88adf2dda936..2b2f528d2273 100644
---- a/bsd/kern/kern_priv.c
-+++ b/bsd/kern/kern_priv.c
+--- c/bsd/kern/kern_priv.c
++++ w/bsd/kern/kern_priv.c
 @@ -82,6 +82,19 @@ priv_check_cred(kauth_cred_t cred, int priv, int flags)
  #endif
  	int error;
@@ -924,10 +932,10 @@ index 88adf2dda936..2b2f528d2273 100644
  	/*
  	 * We first evaluate policies that may deny the granting of
  	 * privilege unilaterally.
-diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+diff --git c/bsd/kern/kern_sig.c w/bsd/kern/kern_sig.c
 index ae4a5f33df1e..80a7c2bc7d3a 100644
---- a/bsd/kern/kern_sig.c
-+++ b/bsd/kern/kern_sig.c
+--- c/bsd/kern/kern_sig.c
++++ w/bsd/kern/kern_sig.c
 @@ -1099,6 +1099,14 @@ __pthread_kill(__unused proc_t p, struct __pthread_kill_args *uap,
  	thread_t target_act;
  	int error = 0;
@@ -962,10 +970,10 @@ index ae4a5f33df1e..80a7c2bc7d3a 100644
  	AUDIT_ARG(process, target_proc);
  
  	if (!cansignal(cur_proc, cur_cred, target_proc, SIGKILL)) {
-diff --git a/bsd/kern/kpi_socket.c b/bsd/kern/kpi_socket.c
+diff --git c/bsd/kern/kpi_socket.c w/bsd/kern/kpi_socket.c
 index 003cfb074a99..c597065f24f1 100644
---- a/bsd/kern/kpi_socket.c
-+++ b/bsd/kern/kpi_socket.c
+--- c/bsd/kern/kpi_socket.c
++++ w/bsd/kern/kpi_socket.c
 @@ -727,7 +727,7 @@ sock_receive_internal(socket_t sock, struct msghdr *msg, mbuf_t *data,
  	int error = 0;
  	user_ssize_t length = 0;
@@ -975,10 +983,10 @@ index 003cfb074a99..c597065f24f1 100644
  
  	if (sock == NULL) {
  		return EINVAL;
-diff --git a/bsd/kern/sys_generic.c b/bsd/kern/sys_generic.c
+diff --git c/bsd/kern/sys_generic.c w/bsd/kern/sys_generic.c
 index 4ca22ee4371a..e95e618b4cb6 100644
---- a/bsd/kern/sys_generic.c
-+++ b/bsd/kern/sys_generic.c
+--- c/bsd/kern/sys_generic.c
++++ w/bsd/kern/sys_generic.c
 @@ -303,7 +303,7 @@ dofileread(vfs_context_t ctx, struct fileproc *fp,
      user_addr_t bufp, user_size_t nbyte, off_t offset, int flags,
      user_ssize_t *retval)
@@ -1015,10 +1023,10 @@ index 4ca22ee4371a..e95e618b4cb6 100644
  	uio_t uio;
  	int spacetype = IS_64BIT_PROCESS(p) ? UIO_USERSPACE64 : UIO_USERSPACE32;
  
-diff --git a/bsd/kern/sys_work_interval.c b/bsd/kern/sys_work_interval.c
+diff --git c/bsd/kern/sys_work_interval.c w/bsd/kern/sys_work_interval.c
 index b544bf307dfe..85e34caf9f62 100644
---- a/bsd/kern/sys_work_interval.c
-+++ b/bsd/kern/sys_work_interval.c
+--- c/bsd/kern/sys_work_interval.c
++++ w/bsd/kern/sys_work_interval.c
 @@ -265,6 +265,22 @@ work_interval_ctl(__unused proc_t p, struct work_interval_ctl_args *uap,
  
  		break;
@@ -1042,10 +1050,10 @@ index b544bf307dfe..85e34caf9f62 100644
  	default:
  		return ENOTSUP;
  	}
-diff --git a/bsd/kern/uipc_syscalls.c b/bsd/kern/uipc_syscalls.c
+diff --git c/bsd/kern/uipc_syscalls.c w/bsd/kern/uipc_syscalls.c
 index dce802fc36f1..e2e6b3a3f3db 100644
---- a/bsd/kern/uipc_syscalls.c
-+++ b/bsd/kern/uipc_syscalls.c
+--- c/bsd/kern/uipc_syscalls.c
++++ w/bsd/kern/uipc_syscalls.c
 @@ -3561,7 +3561,7 @@ sendfile(proc_ref_t p, struct sendfile_args *uap, __unused int *retval)
  		mbuf_t  m;
  		unsigned int    nbufs = SFUIOBUFS, i;
@@ -1055,10 +1063,10 @@ index dce802fc36f1..e2e6b3a3f3db 100644
  		size_t  uiolen;
  		user_ssize_t    rlen;
  		off_t   pgoff;
-diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
+diff --git c/bsd/miscfs/bindfs/bind_vfsops.c w/bsd/miscfs/bindfs/bind_vfsops.c
 index 412f9ecfc22c..f6595c0401a3 100644
---- a/bsd/miscfs/bindfs/bind_vfsops.c
-+++ b/bsd/miscfs/bindfs/bind_vfsops.c
+--- c/bsd/miscfs/bindfs/bind_vfsops.c
++++ w/bsd/miscfs/bindfs/bind_vfsops.c
 @@ -139,8 +139,12 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
  		return ENOTSUP;
  	}
@@ -1074,10 +1082,10 @@ index 412f9ecfc22c..f6595c0401a3 100644
  		return EPERM;
  	}
  
-diff --git a/bsd/miscfs/mockfs/mockfs.h b/bsd/miscfs/mockfs/mockfs.h
+diff --git c/bsd/miscfs/mockfs/mockfs.h w/bsd/miscfs/mockfs/mockfs.h
 index 07c91ffaf686..5ce41d043901 100644
---- a/bsd/miscfs/mockfs/mockfs.h
-+++ b/bsd/miscfs/mockfs/mockfs.h
+--- c/bsd/miscfs/mockfs/mockfs.h
++++ w/bsd/miscfs/mockfs/mockfs.h
 @@ -59,7 +59,7 @@ struct mockfs_mount {
  	mockfs_fsnode_t mockfs_root;            /* Root of the node tree */
  	boolean_t       mockfs_memory_backed;   /* Does the backing store reside in memory */
@@ -1087,10 +1095,10 @@ index 07c91ffaf686..5ce41d043901 100644
  	uint64_t        mockfs_memdev_size;     /* Size of the backing store (valid if memory backed) */
  };
  
-diff --git a/bsd/miscfs/mockfs/mockfs_fsnode.c b/bsd/miscfs/mockfs/mockfs_fsnode.c
+diff --git c/bsd/miscfs/mockfs/mockfs_fsnode.c w/bsd/miscfs/mockfs/mockfs_fsnode.c
 index e00012622e77..4f993b3cd47f 100644
---- a/bsd/miscfs/mockfs/mockfs_fsnode.c
-+++ b/bsd/miscfs/mockfs/mockfs_fsnode.c
+--- c/bsd/miscfs/mockfs/mockfs_fsnode.c
++++ w/bsd/miscfs/mockfs/mockfs_fsnode.c
 @@ -85,7 +85,7 @@ mockfs_fsnode_create(mount_t mp, uint8_t type, mockfs_fsnode_t * fsnpp)
  		goto done;
  	}
@@ -1124,10 +1132,10 @@ index e00012622e77..4f993b3cd47f 100644
  			}
  		}
  
-diff --git a/bsd/nfs/nfs_serv.c b/bsd/nfs/nfs_serv.c
+diff --git c/bsd/nfs/nfs_serv.c w/bsd/nfs/nfs_serv.c
 index 6ae9b6bc3fde..58556c324b67 100644
---- a/bsd/nfs/nfs_serv.c
-+++ b/bsd/nfs/nfs_serv.c
+--- c/bsd/nfs/nfs_serv.c
++++ w/bsd/nfs/nfs_serv.c
 @@ -769,8 +769,8 @@ nfsrv_readlink(
  	struct nfsm_chain *nmreq, nmrep;
  	mbuf_t mpath, mp;
@@ -1175,10 +1183,10 @@ index 6ae9b6bc3fde..58556c324b67 100644
  	struct vnode_attr attr, va, *vap = &va;
  	int len, nlen, rem, xfer, error, attrerr, gotfh, gotattr;
  	int siz, dircount, maxcount, fullsiz, eofflag, dirlen, nentries, isdotdot;
-diff --git a/bsd/sys/disk.h b/bsd/sys/disk.h
+diff --git c/bsd/sys/disk.h w/bsd/sys/disk.h
 index 82efb4fcc000..47a4cd98e59f 100644
---- a/bsd/sys/disk.h
-+++ b/bsd/sys/disk.h
+--- c/bsd/sys/disk.h
++++ w/bsd/sys/disk.h
 @@ -284,7 +284,7 @@ typedef struct{
  typedef struct{
  	boolean_t mi_mdev; /* Is this a memdev device? */
@@ -1188,10 +1196,10 @@ index 82efb4fcc000..47a4cd98e59f 100644
  	uint64_t mi_size; /* Size of the device (in ) */
  } dk_memdev_info_t;
  
-diff --git a/bsd/sys/uio_internal.h b/bsd/sys/uio_internal.h
+diff --git c/bsd/sys/uio_internal.h w/bsd/sys/uio_internal.h
 index 74a2036cf69e..a68b79ce48fa 100644
---- a/bsd/sys/uio_internal.h
-+++ b/bsd/sys/uio_internal.h
+--- c/bsd/sys/uio_internal.h
++++ w/bsd/sys/uio_internal.h
 @@ -170,7 +170,7 @@ __END_DECLS
  #define UIO_SIZEOF( a_iovcount ) \
  	( sizeof(struct uio) + UIO_SIZEOF_IOVS(a_iovcount) )
@@ -1201,10 +1209,10 @@ index 74a2036cf69e..a68b79ce48fa 100644
  
  #define UIO_IS_USER_SPACE32( a_uio_t )  \
  	( (a_uio_t)->uio_segflg == UIO_USERSPACE32 || (a_uio_t)->uio_segflg == UIO_PHYS_USERSPACE32 || \
-diff --git a/bsd/vfs/vfs_attrlist.c b/bsd/vfs/vfs_attrlist.c
+diff --git c/bsd/vfs/vfs_attrlist.c w/bsd/vfs/vfs_attrlist.c
 index cbaa0b221894..78315a2d54cf 100644
---- a/bsd/vfs/vfs_attrlist.c
-+++ b/bsd/vfs/vfs_attrlist.c
+--- c/bsd/vfs/vfs_attrlist.c
++++ w/bsd/vfs/vfs_attrlist.c
 @@ -878,7 +878,7 @@ static int
  setattrlist_setfinderinfo(vnode_t vp, char *fndrinfo, struct vfs_context *ctx)
  {
@@ -1250,10 +1258,10 @@ index cbaa0b221894..78315a2d54cf 100644
  	kauth_action_t action;
  	int eofflag;
  	uint64_t options;
-diff --git a/bsd/vfs/vfs_conf.c b/bsd/vfs/vfs_conf.c
+diff --git c/bsd/vfs/vfs_conf.c w/bsd/vfs/vfs_conf.c
 index bae70cda3a96..031613b10643 100644
---- a/bsd/vfs/vfs_conf.c
-+++ b/bsd/vfs/vfs_conf.c
+--- c/bsd/vfs/vfs_conf.c
++++ w/bsd/vfs/vfs_conf.c
 @@ -103,6 +103,15 @@ extern  struct vfsops mockfs_vfsops;
  extern  int mockfs_mountroot(mount_t, vnode_t, vfs_context_t);
  #endif /* MOCKFS */
@@ -1364,10 +1372,10 @@ index bae70cda3a96..031613b10643 100644
 +#endif /* APFS */
  	NULL
  };
-diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+diff --git c/bsd/vfs/vfs_lookup.c w/bsd/vfs/vfs_lookup.c
 index a05c8e767b33..5f2846cb8893 100644
---- a/bsd/vfs/vfs_lookup.c
-+++ b/bsd/vfs/vfs_lookup.c
+--- c/bsd/vfs/vfs_lookup.c
++++ w/bsd/vfs/vfs_lookup.c
 @@ -1670,7 +1670,7 @@ lookup_handle_symlink(struct nameidata *ndp, vnode_t *new_dp, bool *new_dp_has_i
  	int error;
  	char *cp;               /* pointer into pathname argument */
@@ -1377,10 +1385,10 @@ index a05c8e767b33..5f2846cb8893 100644
  	int need_newpathbuf;
  	u_int linklen = 0;
  	struct componentname *cnp = &ndp->ni_cnd;
-diff --git a/bsd/vfs/vfs_quota.c b/bsd/vfs/vfs_quota.c
+diff --git c/bsd/vfs/vfs_quota.c w/bsd/vfs/vfs_quota.c
 index d0476214e5f0..c81cadfab1d4 100644
---- a/bsd/vfs/vfs_quota.c
-+++ b/bsd/vfs/vfs_quota.c
+--- c/bsd/vfs/vfs_quota.c
++++ w/bsd/vfs/vfs_quota.c
 @@ -382,7 +382,7 @@ dqfileopen(struct quotafile *qfp, int type)
  	off_t file_size;
  	uio_t auio;
@@ -1417,10 +1425,10 @@ index d0476214e5f0..c81cadfab1d4 100644
  
  	if (dq->dq_id == 0) {
  		dq->dq_flags &= ~DQ_MOD;
-diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
+diff --git c/bsd/vfs/vfs_subr.c w/bsd/vfs/vfs_subr.c
 index f64d8c647365..f2e13c1aa7f3 100644
---- a/bsd/vfs/vfs_subr.c
-+++ b/bsd/vfs/vfs_subr.c
+--- c/bsd/vfs/vfs_subr.c
++++ w/bsd/vfs/vfs_subr.c
 @@ -10995,7 +10995,7 @@ rmdir_remove_orphaned_appleDouble(vnode_t vp, vfs_context_t ctx, int * restart_f
  	uio_t auio = NULL;
  	int eofflag, siz = UIO_BUFF_SIZE, alloc_size = 0, nentries = 0;
@@ -1430,10 +1438,10 @@ index f64d8c647365..f2e13c1aa7f3 100644
  	char *rbuf = NULL;
  	void *dir_pos;
  	void *dir_end;
-diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
+diff --git c/bsd/vfs/vfs_syscalls.c w/bsd/vfs/vfs_syscalls.c
 index 2bbba037c2dd..ee65d5943196 100644
---- a/bsd/vfs/vfs_syscalls.c
-+++ b/bsd/vfs/vfs_syscalls.c
+--- c/bsd/vfs/vfs_syscalls.c
++++ w/bsd/vfs/vfs_syscalls.c
 @@ -7261,7 +7261,7 @@ readlinkat_internal(vfs_context_t ctx, int fd, vnode_t lnk_vp, user_addr_t path,
  	uio_t auio;
  	int error;
@@ -1524,10 +1532,10 @@ index 2bbba037c2dd..ee65d5943196 100644
  
  	if (uap->options & (XATTR_NOFOLLOW | XATTR_NOSECURITY | XATTR_NODEFAULT)) {
  		return EINVAL;
-diff --git a/bsd/vfs/vfs_vnops.c b/bsd/vfs/vfs_vnops.c
+diff --git c/bsd/vfs/vfs_vnops.c w/bsd/vfs/vfs_vnops.c
 index 5b51e9c46a8d..6872b94631c9 100644
---- a/bsd/vfs/vfs_vnops.c
-+++ b/bsd/vfs/vfs_vnops.c
+--- c/bsd/vfs/vfs_vnops.c
++++ w/bsd/vfs/vfs_vnops.c
 @@ -964,7 +964,7 @@ vn_rdwr_64(
  	int spacetype;
  	struct vfs_context context;
@@ -1537,10 +1545,10 @@ index 5b51e9c46a8d..6872b94631c9 100644
  
  	context.vc_thread = current_thread();
  	context.vc_ucred = cred;
-diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+diff --git c/bsd/vm/vm_unix.c w/bsd/vm/vm_unix.c
 index 60c8b9eedd50..b0029de5ef21 100644
---- a/bsd/vm/vm_unix.c
-+++ b/bsd/vm/vm_unix.c
+--- c/bsd/vm/vm_unix.c
++++ w/bsd/vm/vm_unix.c
 @@ -2538,7 +2538,19 @@ after_root_check:
  #define PREBOOT_CRYPTEX_PATH "/private/preboot/Cryptexes"
  #endif
@@ -1562,10 +1570,10 @@ index 60c8b9eedd50..b0029de5ef21 100644
  				SHARED_REGION_TRACE_ERROR(
  					("shared_region: %p [%d(%s)] map(%p:'%s'): "
  					"not on process' root volume nor preboot volume\n",
-diff --git a/config/MASTER b/config/MASTER
+diff --git c/config/MASTER w/config/MASTER
 index 07147cb3188b..e937e62bf4c3 100644
---- a/config/MASTER
-+++ b/config/MASTER
+--- c/config/MASTER
++++ w/config/MASTER
 @@ -113,6 +113,8 @@ options		CONFIG_WORKLOOP_DEBUG	# <config_workloop_debug>
  #	4.4 filesystems
  #
@@ -1575,10 +1583,10 @@ index 07147cb3188b..e937e62bf4c3 100644
  options		FIFO		# fifo support			# <fifo>
  options		FDESC		# fdesc_fs support		# <fdesc>
  options		DEVFS		# devfs support			# <devfs>
-diff --git a/config/MASTER.arm64.bcm2837 b/config/MASTER.arm64.bcm2837
+diff --git c/config/MASTER.arm64.bcm2837 w/config/MASTER.arm64.bcm2837
 index 1ed75eea2052..54c5e12d2271 100644
---- a/config/MASTER.arm64.bcm2837
-+++ b/config/MASTER.arm64.bcm2837
+--- c/config/MASTER.arm64.bcm2837
++++ w/config/MASTER.arm64.bcm2837
 @@ -16,15 +16,15 @@
  #  Standard Apple OS Configurations:
  #  -------- ----- -- ---------------
@@ -1610,10 +1618,10 @@ index 1ed75eea2052..54c5e12d2271 100644
  #  MACH_BASE =      [ mach config_ecc_logging vc_progress_white importance_inheritance config_atm config_coalitions config_iosched config_library_validation config_sysdiagnose config_telemetry config_mach_bridge_recv_time config_quiesce_counter config_service_port_info ]
  #  MACH_RELEASE =   [ MACH_BASE config_skip_precise_user_kernel_time debugger_for_zone_info ]
  #  MACH_DEV =       [ MACH_BASE config_io_accounting importance_trace ]
-diff --git a/config/Makefile b/config/Makefile
+diff --git c/config/Makefile w/config/Makefile
 index b4c0ed5c682b..145c6a79d63b 100644
---- a/config/Makefile
-+++ b/config/Makefile
+--- c/config/Makefile
++++ w/config/Makefile
 @@ -71,7 +71,7 @@ $(1)_EXPORTS := $$(addprefix $$(SOURCE)/,$$(filter $(1)%,$$(EXPORTS_FILES)))
  $$(TARGET)/$(1).symbolset: MY_EXPORTS_ARGS := $$(foreach file,$$($(1)_EXPORTS),-export $$(file))
  $$(TARGET)/$(1).symbolset: $$($(1)_EXPORTS) $$(TARGET)/allsymbols $$(KEXT_CREATE_SYMBOL_SET)
@@ -1640,10 +1648,10 @@ index b4c0ed5c682b..145c6a79d63b 100644
  		$(ARCH_FLAGS_$(CURRENT_ARCH_CONFIG))			\
  		-import $(TARGET)/allsymbols				\
  		$(foreach symbolset,$(filter-out Unsupported,$(SYMBOL_COMPONENT_LIST)),	\
-diff --git a/iokit/Kernel/IOPMrootDomain.cpp b/iokit/Kernel/IOPMrootDomain.cpp
+diff --git c/iokit/Kernel/IOPMrootDomain.cpp w/iokit/Kernel/IOPMrootDomain.cpp
 index 4a06407aea5f..69a4bcf1839d 100644
---- a/iokit/Kernel/IOPMrootDomain.cpp
-+++ b/iokit/Kernel/IOPMrootDomain.cpp
+--- c/iokit/Kernel/IOPMrootDomain.cpp
++++ w/iokit/Kernel/IOPMrootDomain.cpp
 @@ -555,7 +555,16 @@ static uint32_t         gDarkWakeFlags = kDarkWakeFlagPromotionEarly;
  #endif /* !defined(XNU_TARGET_OS_OSX) */
  
@@ -1676,10 +1684,10 @@ index 4a06407aea5f..69a4bcf1839d 100644
  	PE_parse_boot_argn("swd_sleeptimeout", &gSwdSleepTimeout, sizeof(gSwdSleepTimeout));
  	PE_parse_boot_argn("swd_waketimeout", &gSwdWakeTimeout, sizeof(gSwdWakeTimeout));
  	PE_parse_boot_argn("swd_timeout", &gSwdSleepWakeTimeout, sizeof(gSwdSleepWakeTimeout));
-diff --git a/iokit/Kernel/IOPlatformExpert.cpp b/iokit/Kernel/IOPlatformExpert.cpp
+diff --git c/iokit/Kernel/IOPlatformExpert.cpp w/iokit/Kernel/IOPlatformExpert.cpp
 index 7a32a23e4bb1..35dc7b503846 100644
---- a/iokit/Kernel/IOPlatformExpert.cpp
-+++ b/iokit/Kernel/IOPlatformExpert.cpp
+--- c/iokit/Kernel/IOPlatformExpert.cpp
++++ w/iokit/Kernel/IOPlatformExpert.cpp
 @@ -51,6 +51,9 @@
  #include <libkern/c++/OSContainers.h>
  #include <libkern/c++/OSSharedPtr.h>
@@ -1705,10 +1713,10 @@ index 7a32a23e4bb1..35dc7b503846 100644
  	entry = IORegistryEntry::fromPath( "/chosen", gIODTPlane );
  	if (entry) {
  		OSData * data1;
-diff --git a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
+diff --git c/iokit/Kernel/IOService.cpp w/iokit/Kernel/IOService.cpp
 index d2442944e5f0..e90ba6738516 100644
---- a/iokit/Kernel/IOService.cpp
-+++ b/iokit/Kernel/IOService.cpp
+--- c/iokit/Kernel/IOService.cpp
++++ w/iokit/Kernel/IOService.cpp
 @@ -5179,7 +5179,10 @@ IOService::setRootMedia(IOService * root)
  	bool unhide;
  
@@ -1721,10 +1729,10 @@ index d2442944e5f0..e90ba6738516 100644
  
  	while (root) {
  		if (root->metaCast(ioblockstoragedriverClass)) {
-diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+diff --git c/iokit/Kernel/IOUserClient.cpp w/iokit/Kernel/IOUserClient.cpp
 index 07aa0be4a0ca..3832eaff2184 100644
---- a/iokit/Kernel/IOUserClient.cpp
-+++ b/iokit/Kernel/IOUserClient.cpp
+--- c/iokit/Kernel/IOUserClient.cpp
++++ w/iokit/Kernel/IOUserClient.cpp
 @@ -3536,6 +3536,25 @@ IOCopyPropertyCompatible(IORegistryEntry * regEntry, const char * name)
  	return obj;
  }
@@ -1791,10 +1799,10 @@ index 07aa0be4a0ca..3832eaff2184 100644
  	if (!obj) {
  		return err;
  	}
-diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
+diff --git c/iokit/KernelConfigTables.cpp w/iokit/KernelConfigTables.cpp
 index 2b14eda8f68f..09337bad5b01 100644
---- a/iokit/KernelConfigTables.cpp
-+++ b/iokit/KernelConfigTables.cpp
+--- c/iokit/KernelConfigTables.cpp
++++ w/iokit/KernelConfigTables.cpp
 @@ -32,6 +32,10 @@
   * Version 2.0.
   */
@@ -1818,10 +1826,10 @@ index 2b14eda8f68f..09337bad5b01 100644
 +    "   }"
 +#endif
      ")";
-diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
+diff --git c/iokit/bsddev/IOKitBSDInit.cpp w/iokit/bsddev/IOKitBSDInit.cpp
 index 5219fb0d9ed6..b2f000b00225 100644
---- a/iokit/bsddev/IOKitBSDInit.cpp
-+++ b/iokit/bsddev/IOKitBSDInit.cpp
+--- c/iokit/bsddev/IOKitBSDInit.cpp
++++ w/iokit/bsddev/IOKitBSDInit.cpp
 @@ -64,6 +64,7 @@ extern dev_t mdevadd(int devid, uint64_t base, unsigned int size, int phys);
  extern dev_t mdevlookup(int devid);
  extern void mdevremoveall(void);
@@ -1886,10 +1894,10 @@ index 5219fb0d9ed6..b2f000b00225 100644
  //
  //	Now check if we are trying to root on a memory device
  //
-diff --git a/iokit/conf/files b/iokit/conf/files
+diff --git c/iokit/conf/files w/iokit/conf/files
 index 5fb0a52062e0..274ed3282878 100644
---- a/iokit/conf/files
-+++ b/iokit/conf/files
+--- c/iokit/conf/files
++++ w/iokit/conf/files
 @@ -79,6 +79,17 @@ iokit/Kernel/IOSubMemoryDescriptor.cpp			optional iokitcpp
  iokit/Kernel/IOGuardPageMemoryDescriptor.cpp		optional iokitcpp
  
@@ -1908,10 +1916,10 @@ index 5fb0a52062e0..274ed3282878 100644
  iokit/Kernel/IOPlatformIO.cpp				optional iokitcpp
  
  iokit/Kernel/IOCPU.cpp					optional iokitcpp
-diff --git a/libkern/conf/files b/libkern/conf/files
+diff --git c/libkern/conf/files w/libkern/conf/files
 index ece14c7d41d3..4a903f73a9ef 100644
---- a/libkern/conf/files
-+++ b/libkern/conf/files
+--- c/libkern/conf/files
++++ w/libkern/conf/files
 @@ -109,6 +109,8 @@ libkern/apple_encrypted_archive/apple_encrypted_archive.c	standard
  libkern/img4/interface.c 		standard
  
@@ -1921,10 +1929,10 @@ index ece14c7d41d3..4a903f73a9ef 100644
  
  libkern/stack_protector.c       standard
  libkern/ptrauth_utils.c         standard
-diff --git a/libkern/libkern/c++/OSData.h b/libkern/libkern/c++/OSData.h
+diff --git c/libkern/libkern/c++/OSData.h w/libkern/libkern/c++/OSData.h
 index 28ea44c2ae9d..9c7a1fe9e23e 100644
---- a/libkern/libkern/c++/OSData.h
-+++ b/libkern/libkern/c++/OSData.h
+--- c/libkern/libkern/c++/OSData.h
++++ w/libkern/libkern/c++/OSData.h
 @@ -965,7 +965,7 @@ private:
  		    "only trivially copyable types can be contained");
  		static_assert(!__is_pointer(T) || (acquisition == kValueNoCopy),
@@ -1934,10 +1942,10 @@ index 28ea44c2ae9d..9c7a1fe9e23e 100644
  		    "only plain data types can be contained (consider using OSValueObject)");
  		return 0; // C++11 does not support void-returning constexpr functions
  	}
-diff --git a/makedefs/MakeInc.cmd b/makedefs/MakeInc.cmd
+diff --git c/makedefs/MakeInc.cmd w/makedefs/MakeInc.cmd
 index bc39e19b3b8e..0a72a2d43908 100644
---- a/makedefs/MakeInc.cmd
-+++ b/makedefs/MakeInc.cmd
+--- c/makedefs/MakeInc.cmd
++++ w/makedefs/MakeInc.cmd
 @@ -100,12 +100,12 @@ ifeq ($(VERBOSE),YES)
  	_v =
  	_vstdout =
@@ -2011,10 +2019,10 @@ index bc39e19b3b8e..0a72a2d43908 100644
  endif
  ifeq ($(origin HOST_CODESIGN_ALLOCATE),undefined)
  	export HOST_CODESIGN_ALLOCATE	:= $(shell $(XCRUN) -sdk $(HOST_SDKROOT) -find codesign_allocate)
-diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
+diff --git c/makedefs/MakeInc.def w/makedefs/MakeInc.def
 index 5bd6f23dd10c..14e0f17409f5 100644
---- a/makedefs/MakeInc.def
-+++ b/makedefs/MakeInc.def
+--- c/makedefs/MakeInc.def
++++ w/makedefs/MakeInc.def
 @@ -60,7 +60,7 @@ MACHINE_FLAGS_ARM64_T8101 = -DARM64_BOARD_CONFIG_T8101			-mcpu=apple-a14
  MACHINE_FLAGS_ARM64_T8103 = -DARM64_BOARD_CONFIG_T8103                  -mcpu=apple-a14
  MACHINE_FLAGS_ARM64_T6000 = -DARM64_BOARD_CONFIG_T6000 		-mcpu=apple-a14
@@ -2036,10 +2044,10 @@ index 5bd6f23dd10c..14e0f17409f5 100644
  # Link opensource binary library
  ifneq ($(filter T6000 T8101 VMAPPLE T6000 T8101 VMAPPLE,$(CURRENT_MACHINE_CONFIG)),)
  	LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
-diff --git a/makedefs/MakeInc.top b/makedefs/MakeInc.top
+diff --git c/makedefs/MakeInc.top w/makedefs/MakeInc.top
 index 0316792a3f42..c339b8b7911b 100644
---- a/makedefs/MakeInc.top
-+++ b/makedefs/MakeInc.top
+--- c/makedefs/MakeInc.top
++++ w/makedefs/MakeInc.top
 @@ -285,7 +285,7 @@ endif
  # $(warning PRIMARY_KERNEL_CONFIGS is $(PRIMARY_KERNEL_CONFIGS))
  # $(warning VARIANT_CONFIGS is $(VARIANT_CONFIGS))
@@ -2049,10 +2057,10 @@ index 0316792a3f42..c339b8b7911b 100644
  
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
-diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index e26a1d70f470..f91095c98d26 100644
---- a/osfmk/arm/arm_init.c
-+++ b/osfmk/arm/arm_init.c
+diff --git c/osfmk/arm/arm_init.c w/osfmk/arm/arm_init.c
+index e26a1d70f470..05d67d86b041 100644
+--- c/osfmk/arm/arm_init.c
++++ w/osfmk/arm/arm_init.c
 @@ -73,6 +73,9 @@
  #include <sys/kdebug.h>
  
@@ -2111,6 +2119,15 @@ index e26a1d70f470..f91095c98d26 100644
  
  	chosen = NULL; // Force a re-lookup later on since VM addresses are not final at this point
  	dt_entry_size = 0;
+@@ -395,7 +409,7 @@ arm_init(
+ 		/*
+ 		 * Select the advertised kernel page size.
+ 		 */
+-		if (args->memSize > 1ULL * 1024 * 1024 * 1024) {
++		if (1 || args->memSize > 1ULL * 1024 * 1024 * 1024) { /* A22: 992 MB, pero la cache dyld de iOS 16 esta firmada en 16K */
+ 			/*
+ 			 * arm64 device with > 1GB of RAM:
+ 			 * kernel uses 16KB pages.
 @@ -422,10 +436,13 @@ arm_init(
  	}
  #endif
@@ -2209,10 +2226,10 @@ index e26a1d70f470..f91095c98d26 100644
  
  #if APPLE_ARM64_ARCH_FAMILY
  	configure_late_apple_regs();
-diff --git a/osfmk/arm/model_dep.c b/osfmk/arm/model_dep.c
+diff --git c/osfmk/arm/model_dep.c w/osfmk/arm/model_dep.c
 index 39daaf8db949..64ceb1a5f201 100644
---- a/osfmk/arm/model_dep.c
-+++ b/osfmk/arm/model_dep.c
+--- c/osfmk/arm/model_dep.c
++++ w/osfmk/arm/model_dep.c
 @@ -79,6 +79,9 @@
  #include <arm/cpu_data_internal.h>
  #include <arm/cpu_internal.h>
@@ -2237,10 +2254,10 @@ index 39daaf8db949..64ceb1a5f201 100644
  		__builtin_arm_wfe();
  	}
  	os_atomic_clear_exclusive();
-diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+diff --git c/osfmk/arm/pmap/pmap.c w/osfmk/arm/pmap/pmap.c
 index fc2096fa0010..5011ab612305 100644
---- a/osfmk/arm/pmap/pmap.c
-+++ b/osfmk/arm/pmap/pmap.c
+--- c/osfmk/arm/pmap/pmap.c
++++ w/osfmk/arm/pmap/pmap.c
 @@ -93,6 +93,8 @@
  
  #include <pexpert/device_tree.h>
@@ -2291,10 +2308,10 @@ index fc2096fa0010..5011ab612305 100644
  #endif
  }
  
-diff --git a/osfmk/arm/pmap/pmap.h b/osfmk/arm/pmap/pmap.h
+diff --git c/osfmk/arm/pmap/pmap.h w/osfmk/arm/pmap/pmap.h
 index df672c65b144..d7e1da7c5db2 100644
---- a/osfmk/arm/pmap/pmap.h
-+++ b/osfmk/arm/pmap/pmap.h
+--- c/osfmk/arm/pmap/pmap.h
++++ w/osfmk/arm/pmap/pmap.h
 @@ -112,7 +112,13 @@
   */
  #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)
@@ -2319,10 +2336,170 @@ index df672c65b144..d7e1da7c5db2 100644
  #endif /* HAS_APPLE_PAC */
  
  	bool reserved11;
-diff --git a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
+diff --git c/osfmk/arm64/arm_vm_init.c w/osfmk/arm64/arm_vm_init.c
+index d89b0f19cff7..4c0df66be2da 100644
+--- c/osfmk/arm64/arm_vm_init.c
++++ w/osfmk/arm64/arm_vm_init.c
+@@ -340,6 +340,51 @@ SECURITY_READ_ONLY_LATE(vm_offset_t)     static_memory_end;
+ SECURITY_READ_ONLY_LATE(pmap_paddr_t)    avail_start;
+ SECURITY_READ_ONLY_LATE(pmap_paddr_t)    avail_end;
+ SECURITY_READ_ONLY_LATE(pmap_paddr_t)    real_avail_end;
++/* A22 dram2: a hole inside [gPhysBase, real_avail_end) that is not ours (modem); 0, 0 = none */
++#define RAM_HOLES_MAX 8         /* A22 dram4 */
++pmap_paddr_t ram_hole_s[RAM_HOLES_MAX], ram_hole_e[RAM_HOLES_MAX];       /* sorted, [start, end) */
++unsigned ram_hole_n;
++
++static void
++ram_hole_add(pmap_paddr_t s, pmap_paddr_t e)
++{
++	unsigned i;
++
++	if (e <= s || ram_hole_n >= RAM_HOLES_MAX) {
++		return;
++	}
++	for (i = ram_hole_n; i > 0 && ram_hole_s[i - 1] > s; i--) {
++		ram_hole_s[i] = ram_hole_s[i - 1];
++		ram_hole_e[i] = ram_hole_e[i - 1];
++	}
++	ram_hole_s[i] = s;
++	ram_hole_e[i] = e;
++	ram_hole_n++;
++}
++
++static int
++ram_hole_hex(char c)
++{
++	if (c >= '0' && c <= '9') {
++		return c - '0';
++	}
++	if (c >= 'a' && c <= 'f') {
++		return c - 'a' + 10;
++	}
++	return -1;
++}
++
++/* A22 dram4: is this physical address in one of the holes? (vm_resident.c) */
++bool
++ram_hole_page(pmap_paddr_t pa)
++{
++	for (unsigned i = 0; i < ram_hole_n; i++) {
++		if (pa >= ram_hole_s[i] && pa < ram_hole_e[i]) {
++			return true;
++		}
++	}
++	return false;
++}
+ SECURITY_READ_ONLY_LATE(unsigned long)   real_phys_size;
+ SECURITY_READ_ONLY_LATE(vm_map_address_t) physmap_base = (vm_map_address_t)0;
+ SECURITY_READ_ONLY_LATE(vm_map_address_t) physmap_end = (vm_map_address_t)0;
+@@ -361,7 +406,7 @@ typedef struct {
+ 	vm_size_t len;
+ } ptov_table_entry;
+ 
+-#define PTOV_TABLE_SIZE 8
++#define PTOV_TABLE_SIZE 16      /* A22 dram3: more pieces of the physical map (was 8) */
+ SECURITY_READ_ONLY_LATE(static ptov_table_entry)        ptov_table[PTOV_TABLE_SIZE];
+ SECURITY_READ_ONLY_LATE(static boolean_t)               kva_active = FALSE;
+ 
+@@ -1599,8 +1644,32 @@ arm_vm_physmap_init(boot_args *args)
+ 	arm_vm_page_granular_RWNX(end_kern, phystokv(args->topOfKernelData) - end_kern,
+ 	    ARM64_GRANULE_ALLOW_BLOCK | ARM64_GRANULE_ALLOW_HINT); /* Device Tree (if not locked down), RAM Disk (if present), bootArgs */
+ 
+-	arm_vm_physmap_slide(temp_ptov_table, (args->topOfKernelData - gPhysBase + gVirtBase),
+-	    real_avail_end - args->topOfKernelData, AP_RWNA, ARM64_GRANULE_ALLOW_BLOCK | ARM64_GRANULE_ALLOW_HINT); // rest of physmem
++	/* A22 dram4: the holes (not memory) are left out of the physical map; what lies between them is mapped */
++	{
++		pmap_paddr_t from = args->topOfKernelData;
++		unsigned kept = 0;
++
++		for (unsigned h = 0; h < ram_hole_n; h++) {
++			pmap_paddr_t hs = ram_hole_s[h], he = ram_hole_e[h];
++
++			if (hs < from || he > real_avail_end || (hs & PAGE_MASK) || (he & PAGE_MASK)) {
++				continue;       /* does not fit, or out of order: ignored */
++			}
++			if (hs > from) {
++				arm_vm_physmap_slide(temp_ptov_table, (from - gPhysBase + gVirtBase), hs - from, AP_RWNA,
++				    ARM64_GRANULE_ALLOW_BLOCK | ARM64_GRANULE_ALLOW_HINT);
++			}
++			from = he;
++			ram_hole_s[kept] = hs;
++			ram_hole_e[kept] = he;
++			kept++;
++		}
++		ram_hole_n = kept;
++		if (real_avail_end > from) {
++			arm_vm_physmap_slide(temp_ptov_table, (from - gPhysBase + gVirtBase), real_avail_end - from, AP_RWNA,
++			    ARM64_GRANULE_ALLOW_BLOCK | ARM64_GRANULE_ALLOW_HINT);       /* rest of physmem */
++		}
++	}
+ 
+ 	assert((temp_ptov_table[ptov_index - 1].va + temp_ptov_table[ptov_index - 1].len) <= physmap_end);
+ 
+@@ -1830,6 +1899,42 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ 	 */
+ 	gVirtBase = args->virtBase;
+ 	gPhysBase = args->physBase;
++	{
++		uint32_t hole_start_mb = 0, hole_end_mb = 0;
++		char holes[96] = { 0 };
++
++		/* the pairs of the dram2 and dram3 loaders */
++		if (PE_parse_boot_argn("ram_hole_start_mb", &hole_start_mb, sizeof(hole_start_mb)) &&
++		    PE_parse_boot_argn("ram_hole_end_mb", &hole_end_mb, sizeof(hole_end_mb))) {
++			ram_hole_add((pmap_paddr_t)hole_start_mb << 20, (pmap_paddr_t)hole_end_mb << 20);
++		}
++		if (PE_parse_boot_argn("ram_hole2_start_mb", &hole_start_mb, sizeof(hole_start_mb)) &&
++		    PE_parse_boot_argn("ram_hole2_end_mb", &hole_end_mb, sizeof(hole_end_mb))) {
++			ram_hole_add((pmap_paddr_t)hole_start_mb << 20, (pmap_paddr_t)hole_end_mb << 20);
++		}
++		/* ram_holes=START-END,START-END,...: hex MB (A22 dram4) */
++		if (PE_parse_boot_argn("ram_holes", holes, sizeof(holes))) {
++			const char *p = holes;
++
++			while (*p) {
++				uint64_t s = 0, e = 0;
++
++				while (ram_hole_hex(*p) >= 0) {
++					s = s * 16 + (uint64_t)ram_hole_hex(*p++);
++				}
++				if (*p++ != '-') {
++					break;
++				}
++				while (ram_hole_hex(*p) >= 0) {
++					e = e * 16 + (uint64_t)ram_hole_hex(*p++);
++				}
++				ram_hole_add((pmap_paddr_t)s << 20, (pmap_paddr_t)e << 20);
++				if (*p++ != ',') {
++					break;
++				}
++			}
++		}
++	}
+ #if KASAN
+ 	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
+ #else
+@@ -2202,6 +2307,16 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ 
+ 	sane_size = mem_size - (avail_start - gPhysBase);
+ 	max_mem = mem_size;
++	if (ram_hole_n > 0) {    /* A22 dram4: the holes are not memory */
++		pmap_paddr_t holes = 0;
++
++		for (unsigned h = 0; h < ram_hole_n; h++) {
++			holes += ram_hole_e[h] - ram_hole_s[h];
++		}
++		sane_size -= holes;
++		max_mem -= holes;
++		max_mem_actual -= holes;
++	}
+ 	vm_kernel_slid_base = segLOWESTTEXT;
+ 	// vm_kernel_slide is set by arm_init()->arm_slide_rebase_and_sign_image()
+ 	vm_kernel_stext = segTEXTB;
+diff --git c/osfmk/arm64/corecrypto/arm64_isa_compatibility.h w/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
 index b9549da357b4..cca31ea32502 100644
---- a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
-+++ b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
+--- c/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
++++ w/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
 @@ -28,7 +28,7 @@
  // #include <Availability.h>
  #include <sys/cdefs.h>
@@ -2332,10 +2509,10 @@ index b9549da357b4..cca31ea32502 100644
  #define __USES_V_CRYPTO_INTRINSICS 1
  #else
  #define __USES_V_CRYPTO_INTRINSICS 0
-diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
+diff --git c/osfmk/arm64/cpu.c w/osfmk/arm64/cpu.c
 index 94e91306b143..0ec1323086b7 100644
---- a/osfmk/arm64/cpu.c
-+++ b/osfmk/arm64/cpu.c
+--- c/osfmk/arm64/cpu.c
++++ w/osfmk/arm64/cpu.c
 @@ -568,7 +568,12 @@ cpu_idle(void)
  #endif /* MONOTONIC */
  
@@ -2350,10 +2527,10 @@ index 94e91306b143..0ec1323086b7 100644
  		platform_cache_idle_enter();
  #endif
  
-diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
+diff --git c/osfmk/arm64/machine_routines.c w/osfmk/arm64/machine_routines.c
 index e76e7e70ab9c..4f540f8caf43 100644
---- a/osfmk/arm64/machine_routines.c
-+++ b/osfmk/arm64/machine_routines.c
+--- c/osfmk/arm64/machine_routines.c
++++ w/osfmk/arm64/machine_routines.c
 @@ -734,6 +734,9 @@ ml_get_machine_mem(void)
  	return machine_info.memory_size;
  }
@@ -2554,10 +2731,36 @@ index e76e7e70ab9c..4f540f8caf43 100644
  }
  
  void
-diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+diff --git c/osfmk/arm64/sleh.c w/osfmk/arm64/sleh.c
+index 2cc442e05791..9800ae73a33e 100644
+--- c/osfmk/arm64/sleh.c
++++ w/osfmk/arm64/sleh.c
+@@ -134,6 +134,10 @@ void sleh_serror(arm_context_t *context, uint32_t esr, vm_offset_t far);
+ void sleh_invalid_stack(arm_context_t *context, uint32_t esr, vm_offset_t far) __dead2;
+ 
+ static void sleh_interrupt_handler_prologue(arm_saved_state_t *, unsigned int type);
++
++/* ksamp: kernel PC sampler (tools/a22-ksample.py), see user_exception_trace.c */
++extern volatile int ksamp_on;
++extern void ksamp_hit(uint64_t pc, uint64_t lr, int is_user);
+ static void sleh_interrupt_handler_epilogue(void);
+ 
+ static void handle_svc(arm_saved_state_t *);
+@@ -2055,6 +2059,10 @@ sleh_interrupt_handler_prologue(arm_saved_state_t *state, unsigned int type)
+ 	uint64_t pc = is_user ? get_saved_state_pc(state) :
+ 	    VM_KERNEL_UNSLIDE(get_saved_state_pc(state));
+ 
++	if (ksamp_on) {
++		ksamp_hit(pc, is_user ? 0 : VM_KERNEL_UNSLIDE(get_saved_state_lr(state)), is_user);
++	}
++
+ 	KDBG_RELEASE(MACHDBG_CODE(DBG_MACH_EXCP_INTR, 0) | DBG_FUNC_START,
+ 	    0, pc, is_user, type);
+ 
+diff --git c/osfmk/arm64/start.s w/osfmk/arm64/start.s
 index e5336e5a1cce..a54e35035cde 100644
---- a/osfmk/arm64/start.s
-+++ b/osfmk/arm64/start.s
+--- c/osfmk/arm64/start.s
++++ w/osfmk/arm64/start.s
 @@ -126,6 +126,27 @@ LEXT(LowResetVectorBase)
  	.globl EXT(reset_vector)
  LEXT(reset_vector)
@@ -2890,10 +3093,10 @@ index e5336e5a1cce..a54e35035cde 100644
  
  #if !VMAPPLE
  	MOV64   x1, SCTLR_EL1_DEFAULT
-diff --git a/osfmk/conf/files b/osfmk/conf/files
+diff --git c/osfmk/conf/files w/osfmk/conf/files
 index 9d98c50094a0..9e3476124e54 100644
---- a/osfmk/conf/files
-+++ b/osfmk/conf/files
+--- c/osfmk/conf/files
++++ w/osfmk/conf/files
 @@ -361,3 +361,6 @@ osfmk/corecrypto/ccsha256_ltc_di.c	standard
  
  osfmk/prng/prng_random.c	standard
@@ -2901,10 +3104,10 @@ index 9d98c50094a0..9e3476124e54 100644
 +osfmk/minicrypto/mc_digests.c	standard
 +osfmk/minicrypto/mc_provider.c	standard
 +osfmk/minicrypto/mc_aes.c	standard
-diff --git a/osfmk/conf/files.arm64 b/osfmk/conf/files.arm64
+diff --git c/osfmk/conf/files.arm64 w/osfmk/conf/files.arm64
 index c40d57bcc677..1b7a1fcdfcdf 100644
---- a/osfmk/conf/files.arm64
-+++ b/osfmk/conf/files.arm64
+--- c/osfmk/conf/files.arm64
++++ w/osfmk/conf/files.arm64
 @@ -25,8 +25,8 @@ osfmk/arm64/WKdmCompress_4k.s	standard
  osfmk/arm64/WKdmData.s		standard
  osfmk/arm64/lz4_decode_arm64.s  standard
@@ -2925,10 +3128,10 @@ index c40d57bcc677..1b7a1fcdfcdf 100644
 +osfmk/arm64/user_exception_trace.c	standard
 +osfmk/arm64/gic_v3_irq.c	optional nos_arm_asm
 +osfmk/arm64/psci_smp.c	optional nos_arm_asm
-diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
+diff --git c/osfmk/console/video_console.c w/osfmk/console/video_console.c
 index 384118e8d7a9..2573d2ebd4e6 100644
---- a/osfmk/console/video_console.c
-+++ b/osfmk/console/video_console.c
+--- c/osfmk/console/video_console.c
++++ w/osfmk/console/video_console.c
 @@ -2855,8 +2855,12 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  			gc_acquired = TRUE;
  		} else {
@@ -2943,10 +3146,10 @@ index 384118e8d7a9..2573d2ebd4e6 100644
  				 * Framebuffers would normally use VM_WIMG_RT, which
  				 * io_map doesn't support.  However this buffer is set up
  				 * by the bootloader and doesn't require D$ cleaning, so
-diff --git a/osfmk/kern/bsd_kern.c b/osfmk/kern/bsd_kern.c
+diff --git c/osfmk/kern/bsd_kern.c w/osfmk/kern/bsd_kern.c
 index a53edadaf900..69c6f34aaf31 100644
---- a/osfmk/kern/bsd_kern.c
-+++ b/osfmk/kern/bsd_kern.c
+--- c/osfmk/kern/bsd_kern.c
++++ w/osfmk/kern/bsd_kern.c
 @@ -1510,3 +1510,81 @@ bsd_to_mach_failure(int bsd_err)
  		return KERN_FAILURE;
  	}
@@ -3029,10 +3232,10 @@ index a53edadaf900..69c6f34aaf31 100644
 +	vm_map_deallocate(map);
 +}
 +#endif
-diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+diff --git c/osfmk/kern/debug.c w/osfmk/kern/debug.c
 index 0a00656a0fdd..bfad3cbca5bc 100644
---- a/osfmk/kern/debug.c
-+++ b/osfmk/kern/debug.c
+--- c/osfmk/kern/debug.c
++++ w/osfmk/kern/debug.c
 @@ -1147,9 +1147,12 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
  	__builtin_unreachable();
  }
@@ -3054,10 +3257,10 @@ index 0a00656a0fdd..bfad3cbca5bc 100644
  	if ((type == kPEPanicRestartCPU) && (debugger_flags & DEBUGGER_OPTION_SKIP_PANICEND_CALLOUTS)) {
  		PEHaltRestart(kPEPanicRestartCPUNoCallouts);
  	} else {
-diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
+diff --git c/osfmk/kern/exception.c w/osfmk/kern/exception.c
 index 809dafaaa2a7..71c6580f44e2 100644
---- a/osfmk/kern/exception.c
-+++ b/osfmk/kern/exception.c
+--- c/osfmk/kern/exception.c
++++ w/osfmk/kern/exception.c
 @@ -636,6 +636,11 @@ check_exc_receiver_dependency(
   *	Returns:
   *		KERN_SUCCESS if exception is handled by any of the handlers.
@@ -3082,10 +3285,10 @@ index 809dafaaa2a7..71c6580f44e2 100644
  	assert(exception != EXC_RPC_ALERT);
  
  	/*
-diff --git a/osfmk/kern/kalloc.h b/osfmk/kern/kalloc.h
+diff --git c/osfmk/kern/kalloc.h w/osfmk/kern/kalloc.h
 index dfa89c7b0d29..07e0ba5bf44c 100644
---- a/osfmk/kern/kalloc.h
-+++ b/osfmk/kern/kalloc.h
+--- c/osfmk/kern/kalloc.h
++++ w/osfmk/kern/kalloc.h
 @@ -821,12 +821,16 @@ __options_decl(kt_granule_t, uint32_t, {
   * @param ptr           the pointer whose type needs to be checked.
   * @param type          the type which the pointer will be checked against.
@@ -3103,10 +3306,10 @@ index dfa89c7b0d29..07e0ba5bf44c 100644
  
  #define KALLOC_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
  	_Static_assert(KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
-diff --git a/osfmk/kern/percpu.h b/osfmk/kern/percpu.h
+diff --git c/osfmk/kern/percpu.h w/osfmk/kern/percpu.h
 index 4fb223ee9788..df563bc04910 100644
---- a/osfmk/kern/percpu.h
-+++ b/osfmk/kern/percpu.h
+--- c/osfmk/kern/percpu.h
++++ w/osfmk/kern/percpu.h
 @@ -236,15 +236,22 @@ extern vm_offset_t other_percpu_base(int cpu_number);
   * @param it            the name of the iterator
   * @param name          the per-CPU variable name
@@ -3135,10 +3338,10 @@ index 4fb223ee9788..df563bc04910 100644
  
  #pragma mark - implementation details
  
-diff --git a/osfmk/kern/sched.h b/osfmk/kern/sched.h
+diff --git c/osfmk/kern/sched.h w/osfmk/kern/sched.h
 index a5f68ade084b..9741eb1b3ecd 100644
---- a/osfmk/kern/sched.h
-+++ b/osfmk/kern/sched.h
+--- c/osfmk/kern/sched.h
++++ w/osfmk/kern/sched.h
 @@ -464,4 +464,13 @@ extern int sched_rt_n_backup_processors;
  
  extern bool system_is_SMT;
@@ -3153,10 +3356,10 @@ index a5f68ade084b..9741eb1b3ecd 100644
 +extern bool sched_slow_secondaries;
 +
  #endif  /* _KERN_SCHED_H_ */
-diff --git a/osfmk/kern/sched_clutch.c b/osfmk/kern/sched_clutch.c
+diff --git c/osfmk/kern/sched_clutch.c w/osfmk/kern/sched_clutch.c
 index 3657d83c5b6f..ded2ff427d68 100644
---- a/osfmk/kern/sched_clutch.c
-+++ b/osfmk/kern/sched_clutch.c
+--- c/osfmk/kern/sched_clutch.c
++++ w/osfmk/kern/sched_clutch.c
 @@ -3204,7 +3204,7 @@ extern int sched_allow_rt_smt;
  static bool
  sched_clutch_thread_avoid_processor(processor_t processor, thread_t thread)
@@ -3166,10 +3369,10 @@ index 3657d83c5b6f..ded2ff427d68 100644
  		/*
  		 * This is a secondary SMT processor.  If the primary is running
  		 * a realtime thread, only allow realtime threads on the secondary.
-diff --git a/osfmk/kern/sched_prim.c b/osfmk/kern/sched_prim.c
-index 8e29586464de..0a7de6fc4be7 100644
---- a/osfmk/kern/sched_prim.c
-+++ b/osfmk/kern/sched_prim.c
+diff --git c/osfmk/kern/sched_prim.c w/osfmk/kern/sched_prim.c
+index 8e29586464de..4d7d4d8a23b0 100644
+--- c/osfmk/kern/sched_prim.c
++++ w/osfmk/kern/sched_prim.c
 @@ -2042,6 +2042,7 @@ sched_vm_group_maintenance(void)
  #endif
  
@@ -3265,10 +3468,51 @@ index 8e29586464de..0a7de6fc4be7 100644
  				/* secondary can only run realtime thread */
  				if (idle_reason == 0) {
  					idle_reason = 4;
-diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
+@@ -5021,6 +5059,9 @@ choose_next_pset(
+  *	The thread must be locked.  The pset must be locked,
+  *	and the resulting pset is locked on return.
+  */
++TUNABLE(uint32_t, sched_bigfirst, "bigfirst", 0);
++uint64_t sched_bigfirst_taken;
++
+ processor_t
+ choose_processor(
+ 	processor_set_t         starting_pset,
+@@ -5032,6 +5073,30 @@ choose_processor(
+ 
+ 	assert(thread->sched_pri <= MAXPRI);
+ 
++	/*
++	 * Boot-arg bigfirst (A22): XNU here sees one set of equal processors, so it does not know that cpu 1 and 2
++	 * (mtkloader's core_order: physical 7 and 6) are the Cortex-A76s and the rest Cortex-A55s at about half the
++	 * speed. Measured with ksamp while swiping: the A76s 94% idle, the render thread of CoreAnimation 64% of its
++	 * time on A55s. bigfirst=1 sends a thread to an idle A76 whenever there is one; anything else is left to the
++	 * search below. bigfirst=MASK (above 1) names the processors itself, one bit each.
++	 */
++	if (sched_bigfirst != 0) {
++		cpumap_t big = sched_bigfirst == 1 ? 0x6 : (cpumap_t) sched_bigfirst;
++		cpumap_t idle_big = starting_pset->cpu_state_map[PROCESSOR_IDLE] & starting_pset->recommended_bitmask & big;
++
++		if (idle_big != 0) {
++			/* (the one this thread was on last, if it is one of them, for its cache) */
++			int cpu = processor != PROCESSOR_NULL && bit_test(idle_big, processor->cpu_id) ? processor->cpu_id : lsb_first(idle_big);
++			processor_t big_processor = processor_array[cpu];
++
++			if (big_processor != PROCESSOR_NULL && big_processor->processor_set == starting_pset &&
++			    big_processor->state == PROCESSOR_IDLE) {
++				sched_bigfirst_taken++;
++				return big_processor;
++			}
++		}
++	}
++
+ 	/*
+ 	 * Prefer the hinted processor, when appropriate.
+ 	 */
+diff --git c/osfmk/kern/startup.c w/osfmk/kern/startup.c
 index bec97fbf7243..203e1f48783f 100644
---- a/osfmk/kern/startup.c
-+++ b/osfmk/kern/startup.c
+--- c/osfmk/kern/startup.c
++++ w/osfmk/kern/startup.c
 @@ -156,6 +156,7 @@
  #include <security/mac_mach_internal.h>
  #if CONFIG_VNGUARD
@@ -3287,10 +3531,10 @@ index bec97fbf7243..203e1f48783f 100644
  #endif
  
  #if CONFIG_DTRACE
-diff --git a/osfmk/kern/thread.c b/osfmk/kern/thread.c
+diff --git c/osfmk/kern/thread.c w/osfmk/kern/thread.c
 index 384ef23fe0e1..d5ab6db0edbc 100644
---- a/osfmk/kern/thread.c
-+++ b/osfmk/kern/thread.c
+--- c/osfmk/kern/thread.c
++++ w/osfmk/kern/thread.c
 @@ -3065,6 +3065,26 @@ thread_get_tag(thread_t th)
  	return thread_get_tag_internal(th);
  }
@@ -3318,10 +3562,10 @@ index 384ef23fe0e1..d5ab6db0edbc 100644
  uint64_t
  thread_last_run_time(thread_t th)
  {
-diff --git a/osfmk/kern/work_interval.c b/osfmk/kern/work_interval.c
+diff --git c/osfmk/kern/work_interval.c w/osfmk/kern/work_interval.c
 index f2b9ce24bd8d..3aed167fe32e 100644
---- a/osfmk/kern/work_interval.c
-+++ b/osfmk/kern/work_interval.c
+--- c/osfmk/kern/work_interval.c
++++ w/osfmk/kern/work_interval.c
 @@ -683,6 +683,18 @@ work_interval_get_priority(thread_t thread)
  	return priority;
  }
@@ -3341,10 +3585,10 @@ index f2b9ce24bd8d..3aed167fe32e 100644
  /*
   * Switch to a policy driven by the work interval (if applicable).
   */
-diff --git a/osfmk/kern/work_interval.h b/osfmk/kern/work_interval.h
+diff --git c/osfmk/kern/work_interval.h w/osfmk/kern/work_interval.h
 index 8b46efb05c86..e161ca426b1a 100644
---- a/osfmk/kern/work_interval.h
-+++ b/osfmk/kern/work_interval.h
+--- c/osfmk/kern/work_interval.h
++++ w/osfmk/kern/work_interval.h
 @@ -83,6 +83,8 @@ extern kern_return_t
  kern_work_interval_notify(thread_t thread, struct kern_work_interval_args* kwi_args);
  extern kern_return_t
@@ -3354,10 +3598,100 @@ index 8b46efb05c86..e161ca426b1a 100644
  extern kern_return_t
  kern_work_interval_set_workload_id(mach_port_name_t port_name,
      struct kern_work_interval_workload_id_args *workload_id_args);
-diff --git a/pexpert/arm/pe_fiq.c b/pexpert/arm/pe_fiq.c
+diff --git c/osfmk/kern/zalloc.c w/osfmk/kern/zalloc.c
+index 6ff4ee217858..dfb0a2701069 100644
+--- c/osfmk/kern/zalloc.c
++++ w/osfmk/kern/zalloc.c
+@@ -10822,3 +10822,38 @@ zone_alloc_replenish_test(__unused int64_t in, int64_t *out)
+ SYSCTL_TEST_REGISTER(zone_alloc_replenish_test, zone_alloc_replenish_test);
+ 
+ #endif /* DEBUG || DEVELOPMENT */
++
++
++/* a22-emmcstat.py: the biggest zones, one line each (for the emmc_stat line "emmc zone:") */
++void zone_top_report(void);
++void
++zone_top_report(void)
++{
++	zone_t top[8] = { NULL };
++	uint64_t size[8] = { 0 };
++
++	zone_index_foreach(zid) {
++		zone_t z = &zone_array[zid];
++		uint64_t s = zone_size_wired(z);
++
++		if (zid == ZONE_ID_VM_PAGES) {
++			continue;
++		}
++		for (int i = 0; i < 8; i++) {
++			if (s > size[i]) {
++				for (int j = 7; j > i; j--) {
++					top[j] = top[j - 1];
++					size[j] = size[j - 1];
++				}
++				top[i] = z;
++				size[i] = s;
++				break;
++			}
++		}
++	}
++	for (int i = 0; i < 8; i++) {
++		if (top[i]) {
++			printf("emmc zone: %s %llu KB\n", top[i]->z_name, size[i] >> 10);
++		}
++	}
++}
+diff --git c/osfmk/vm/vm_resident.c w/osfmk/vm/vm_resident.c
+index 0aab8cc3cfdc..1892fea5246a 100644
+--- c/osfmk/vm/vm_resident.c
++++ w/osfmk/vm/vm_resident.c
+@@ -309,6 +309,7 @@ SECURITY_READ_ONLY_LATE(vm_page_t) vm_page_array_beginning_addr;
+ vm_page_t                          vm_page_array_ending_addr;
+ 
+ unsigned int    vm_pages_count = 0;
++extern bool ram_hole_page(pmap_paddr_t pa);      /* A22 dram3: arm_vm_init.c */
+ 
+ /*
+  *	Resident pages that represent real memory
+@@ -1567,6 +1568,12 @@ pmap_startup(
+ #endif
+ 		++vm_pages_count;
+ 		vm_page_init(&vm_pages[i], phys_page, FALSE);
++		if (ram_hole_page((pmap_paddr_t)phys_page << PAGE_SHIFT)) {
++			/* A22 dram2: modem memory, not ours: in the array (the page number is its position) but never freed */
++			vm_pages[i].vmp_error = TRUE;
++			vm_pages[i].vmp_unusual = TRUE;
++			continue;
++		}
+ 		if (fill) {
+ 			fillPage(phys_page, fillval);
+ 		}
+@@ -9963,3 +9970,21 @@ vm_retire_boot_pages(void)
+  */
+ uint64_t ecc_panic_physical_address = 0;
+ 
++
++/* a22-emmcstat.py: every dynamic tag with 2 MB or more, with its name (for the emmc_stat line "emmc tag:") */
++void vm_tag_report(void);
++void
++vm_tag_report(void)
++{
++	for (uint32_t t = VM_KERN_MEMORY_FIRST_DYNAMIC; t < VM_MAX_TAG_VALUE; t++) {
++		vm_allocation_site_t *site = vm_allocation_sites[t];
++
++		if (t == VM_KERN_MEMORY_ANY || site == NULL) {
++			continue;
++		}
++		uint64_t total = os_atomic_load(&site->total, relaxed);
++		if ((total >> 20) >= 2) {
++			printf("emmc tag: %u %s %llu MB\n", t, KA_NAME(site), total >> 20);
++		}
++	}
++}
+diff --git c/pexpert/arm/pe_fiq.c w/pexpert/arm/pe_fiq.c
 index 3ad743fc3efb..ce036c5a2c26 100644
---- a/pexpert/arm/pe_fiq.c
-+++ b/pexpert/arm/pe_fiq.c
+--- c/pexpert/arm/pe_fiq.c
++++ w/pexpert/arm/pe_fiq.c
 @@ -169,6 +169,15 @@ pe_init_fiq()
  	__builtin_arm_wsr64("ICC_IGRPEN0_EL1", 1);
  	__builtin_arm_isb(ISB_SY);
@@ -3374,10 +3708,10 @@ index 3ad743fc3efb..ce036c5a2c26 100644
  #else
  void
  pe_init_fiq()
-diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+diff --git c/pexpert/arm/pe_kprintf.c w/pexpert/arm/pe_kprintf.c
 index 65144c74239c..33771efff6fa 100644
---- a/pexpert/arm/pe_kprintf.c
-+++ b/pexpert/arm/pe_kprintf.c
+--- c/pexpert/arm/pe_kprintf.c
++++ w/pexpert/arm/pe_kprintf.c
 @@ -29,6 +29,8 @@ SECURITY_READ_ONLY_LATE(bool) enable_dklog_serial_output = false;
  static SIMPLE_LOCK_DECLARE(kprintf_lock, 0);
  
@@ -3399,10 +3733,10 @@ index 65144c74239c..33771efff6fa 100644
  }
  
  void
-diff --git a/pexpert/pexpert/arm64/BCM2837.h b/pexpert/pexpert/arm64/BCM2837.h
+diff --git c/pexpert/pexpert/arm64/BCM2837.h w/pexpert/pexpert/arm64/BCM2837.h
 index d9f0723244e5..cc7163d70917 100644
---- a/pexpert/pexpert/arm64/BCM2837.h
-+++ b/pexpert/pexpert/arm64/BCM2837.h
+--- c/pexpert/pexpert/arm64/BCM2837.h
++++ w/pexpert/pexpert/arm64/BCM2837.h
 @@ -11,6 +11,15 @@
  #define BCM2837
  #define BCM2837_BRINGUP
@@ -3446,10 +3780,10 @@ index d9f0723244e5..cc7163d70917 100644
  #endif /* ! ASSEMBLER */
  
  #endif /* ! _PEXPERT_ARM_BCM2837_H */
-diff --git a/pexpert/pexpert/arm64/board_config.h b/pexpert/pexpert/arm64/board_config.h
+diff --git c/pexpert/pexpert/arm64/board_config.h w/pexpert/pexpert/arm64/board_config.h
 index c84b2100bc19..aaad5cd2e8c6 100644
---- a/pexpert/pexpert/arm64/board_config.h
-+++ b/pexpert/pexpert/arm64/board_config.h
+--- c/pexpert/pexpert/arm64/board_config.h
++++ w/pexpert/pexpert/arm64/board_config.h
 @@ -91,7 +91,7 @@
  #include <pexpert/arm64/BCM2837.h>
  
@@ -3459,10 +3793,10 @@ index c84b2100bc19..aaad5cd2e8c6 100644
  #define MAX_CPU_CLUSTERS               1
  
  #define CORE_NCTRS                     8 /* Placeholder; KPC is not enabled for this target */
-diff --git a/security/mac_vfs_subr.c b/security/mac_vfs_subr.c
+diff --git c/security/mac_vfs_subr.c w/security/mac_vfs_subr.c
 index 97028c06bb92..0daad830d0c0 100644
---- a/security/mac_vfs_subr.c
-+++ b/security/mac_vfs_subr.c
+--- c/security/mac_vfs_subr.c
++++ w/security/mac_vfs_subr.c
 @@ -167,7 +167,7 @@ mac_vnop_setxattr(struct vnode *vp, const char *name, char *buf, size_t len)
  {
  	vfs_context_t ctx;
@@ -3481,10 +3815,10 @@ index 97028c06bb92..0daad830d0c0 100644
  	uio_t auio;
  	int error;
  
-diff --git a/tools/lldbmacros/core/syntax_checker.py b/tools/lldbmacros/core/syntax_checker.py
+diff --git c/tools/lldbmacros/core/syntax_checker.py w/tools/lldbmacros/core/syntax_checker.py
 index 3ebc295117a3..de101eafc83b 100755
---- a/tools/lldbmacros/core/syntax_checker.py
-+++ b/tools/lldbmacros/core/syntax_checker.py
+--- c/tools/lldbmacros/core/syntax_checker.py
++++ w/tools/lldbmacros/core/syntax_checker.py
 @@ -12,10 +12,13 @@ Usage:
  """
  import sys

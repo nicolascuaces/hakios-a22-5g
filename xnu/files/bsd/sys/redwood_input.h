@@ -41,8 +41,15 @@ void redwood_touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y);
 void redwood_input_init(void);
 void redwood_virtio_input_init(void);   /* boot-arg virtio_input=1: QEMU's virtio pointer and keyboard */
 void redwood_goodix_init(void);         /* boot-arg touchscreen=1: the phone's Goodix or FocalTech touch screen */
+void redwood_himax_init(void);          /* boot-arg touchscreen=3: el Himax HX83112F del A22 */
 void redwood_tcm_init(void);            /* boot-arg touchscreen=2: the Infinix's OmniVision TD4160 */
 void redwood_mali_init(void);            /* boot-arg mali=1: the Infinix's Mali-G52 brought up */
+void redwood_a22connsys_init(void);     /* boot-arg a22conn_step=N: CONNSYS del A22 (lectura) */
+void redwood_a22bl_init(void);          /* boot-arg a22bl_test=1: backlight experiment */
+void redwood_a22sensors_init(void);      /* boot-arg a22sens=N: escaneo I2C de sensores */
+void redwood_a22charge_init(void);      /* boot-arg a22chg_step=N: cargador MT6360 del A22 */
+void redwood_a22audio_init(void);       /* boot-arg a22aud_step=N: audio del A22 (bsd/dev/redwood_a22audio.c) */
+void redwood_a22keys_init(void);        /* boot-arg buttons=3: los botones del A22 */
 void redwood_mtkkeys_init(void);         /* boot-arg buttons=2: the Infinix's power and volume keys */
 void redwood_buttons_init(void);        /* boot-arg buttons=1: the phone's power and volume keys */
 void redwood_ufs_init(void);           /* ufs=2 to xnuloader: the phone's storage, read only, through the loader (ufs_shared_pa=) */

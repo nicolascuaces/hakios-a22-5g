@@ -14,6 +14,8 @@
 #include <kern/debug.h>
 #include <kern/misc_protos.h>
 #include <kern/startup.h>
+#include <kern/processor.h>
+#include <kern/sched_prim.h>
 #include <kern/task.h>
 #include <kern/thread.h>
 #include <mach/exception_types.h>
@@ -179,6 +181,7 @@ static uint32_t ustacks_count;          /* boot-arg ustacks_count=N: so many tim
 static thread_call_t ustacks_call;
 
 extern void bsd_getthreadname(void *uth, char *buffer);
+
 extern void loader_log_line(const char *line);
 
 static void
@@ -438,3 +441,194 @@ ustacks_init(void)
 	thread_call_enter_delayed(ustacks_call, deadline);
 }
 STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, ustacks_init);
+
+
+/*
+ * ksamp (tools/a22-ksample.py): kernel PC sampler. Boot-args ksamp_at=SECONDS ksamp_dur=SECONDS.
+ * Every interrupt records the PC and LR of the interrupted code in a small lock-free table; at the end the
+ * top entries are printed (unslid kernel addresses). Diagnostic only: off unless ksamp_at is given.
+ */
+#define KSAMP_SLOTS 8192
+#define KSAMP_TOP   80
+
+volatile int ksamp_on;
+static uint64_t ksamp_key[4][KSAMP_SLOTS];
+static uint32_t ksamp_cnt[4][KSAMP_SLOTS];
+/*
+ * Per processor (A22: cpu 1 and 2 are the Cortex-A76s, mtkloader's core_order 7 and 6; 0 and 3-6 are A55s): how many
+ * samples, how many in user space, how many in the idle thread; and table 3, "th": which thread was running on which
+ * processor -- cpu << 56 | pid << 40 | thread id -- with the thread's name taken when its slot is first used.
+ */
+#define KSAMP_CPUS  16
+static uint32_t ksamp_cpu_total[KSAMP_CPUS], ksamp_cpu_user[KSAMP_CPUS], ksamp_cpu_idle[KSAMP_CPUS];
+static char ksamp_th_name[KSAMP_SLOTS][24];
+extern uint32_t sched_bigfirst;
+extern uint64_t sched_bigfirst_taken;
+#include <kern/recount.h>
+/* each processor's idle time (mach units) when sampling began, from its own accounting, not the interrupts */
+static uint64_t ksamp_idle0[KSAMP_CPUS], ksamp_began;
+
+static uint64_t
+ksamp_idle_now(int c)
+{
+	struct recount_usage usage;
+	uint64_t idle = 0;
+
+	if (c >= MAX_SCHED_CPUS || processor_array[c] == PROCESSOR_NULL) {
+		return 0;
+	}
+	recount_processor_usage(&processor_array[c]->pr_recount, &usage, &idle);
+	return idle;
+}
+extern void bsd_getthreadname(void *uth, char *buffer);
+static uint32_t ksamp_total, ksamp_user, ksamp_lost;
+static uint32_t ksamp_dur = 60;
+static int ksamp_phase;
+static thread_call_t ksamp_call;
+
+static uint32_t
+ksamp_add(int t, uint64_t v)
+{
+	uint32_t i = (uint32_t)(((v >> 2) * 0x9E3779B97F4A7C15ULL) >> 51);
+
+	for (int n = 0; n < 16; n++, i = (i + 1) & (KSAMP_SLOTS - 1)) {
+		uint64_t k = __atomic_load_n(&ksamp_key[t][i], __ATOMIC_RELAXED);
+		if (k == 0) {
+			uint64_t zero = 0;
+			if (__atomic_compare_exchange_n(&ksamp_key[t][i], &zero, v, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+				k = v;
+			} else {
+				k = zero;
+			}
+		}
+		if (k == v) {
+			return __atomic_fetch_add(&ksamp_cnt[t][i], 1, __ATOMIC_RELAXED) == 0 ? i + 1 : 0;
+		}
+	}
+	__atomic_fetch_add(&ksamp_lost, 1, __ATOMIC_RELAXED);
+	return 0;
+}
+
+void
+ksamp_hit(uint64_t pc, uint64_t lr, int is_user)
+{
+	thread_t th = current_thread();
+	int cpu = cpu_number() & (KSAMP_CPUS - 1);
+	uint32_t fresh;
+
+	__atomic_fetch_add(&ksamp_total, 1, __ATOMIC_RELAXED);
+	__atomic_fetch_add(&ksamp_cpu_total[cpu], 1, __ATOMIC_RELAXED);
+	if (th == current_processor()->idle_thread) {
+		__atomic_fetch_add(&ksamp_cpu_idle[cpu], 1, __ATOMIC_RELAXED);
+	} else {
+		fresh = ksamp_add(3, (1ULL << 62) | ((uint64_t)cpu << 56) | ((uint64_t)((uint32_t)task_pid(get_threadtask(th)) & 0xffff) << 40) |
+		    (thread_tid(th) & 0xffffffffffULL));
+		if (fresh != 0) {
+			char name[64];
+
+			bsd_getthreadname(get_bsdthread_info(th), name);
+			strlcpy(ksamp_th_name[fresh - 1], name, sizeof(ksamp_th_name[0]));
+		}
+	}
+	if (is_user) {
+		__atomic_fetch_add(&ksamp_cpu_user[cpu], 1, __ATOMIC_RELAXED);
+		__atomic_fetch_add(&ksamp_user, 1, __ATOMIC_RELAXED);
+		ksamp_add(2, (1ULL << 62) | ((uint64_t)(uint32_t)task_pid(current_task()) << 40) | (pc >> 12));
+		return;
+	}
+	ksamp_add(0, pc);
+	if (lr != 0) {
+		ksamp_add(1, lr);
+	}
+}
+
+static void
+ksamp_print(void)
+{
+	static const char *const name[4] = { "pc", "lr", "up", "th" };
+
+	printf("ksamp: total %u, user %u, kernel %u, lost %u\n", ksamp_total, ksamp_user, ksamp_total - ksamp_user, ksamp_lost);
+	printf("ksamp: bigfirst %#x, %llu threads sent to an idle big core\n", sched_bigfirst, sched_bigfirst_taken);
+	for (int c = 0; c < KSAMP_CPUS; c++) {
+		if (ksamp_cpu_total[c] != 0) {
+			uint64_t span = mach_absolute_time() - ksamp_began, idle = ksamp_idle_now(c) - ksamp_idle0[c];
+
+			printf("ksamp: cpu %d total %u user %u idle %u, busy %llu%% of the time\n", c, ksamp_cpu_total[c], ksamp_cpu_user[c],
+			    ksamp_cpu_idle[c], span != 0 && idle < span ? (unsigned long long)(100 * (span - idle) / span) : 0ULL);
+		}
+	}
+	for (int t = 0; t < 4; t++) {
+		for (int r = 0; r < KSAMP_TOP; r++) {
+			uint32_t best = 0, bi = 0;
+			for (uint32_t i = 0; i < KSAMP_SLOTS; i++) {
+				if (ksamp_cnt[t][i] > best) {
+					best = ksamp_cnt[t][i];
+					bi = i;
+				}
+			}
+			if (best == 0) {
+				break;
+			}
+			if (t == 3) {
+				uint64_t k = ksamp_key[t][bi];
+
+				printf("ksamp: th %u cpu %u pid %u tid %llu %s\n", best, (unsigned)((k >> 56) & 0x3f), (unsigned)((k >> 40) & 0xffff),
+				    (unsigned long long)(k & 0xffffffffffULL), ksamp_th_name[bi]);
+			} else {
+				printf("ksamp: %s %u 0x%llx\n", name[t], best, (unsigned long long)ksamp_key[t][bi]);
+			}
+			ksamp_cnt[t][bi] = 0;
+		}
+	}
+	printf("ksamp: end\n");
+}
+
+static void
+ksamp_fire(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+{
+	uint64_t deadline;
+
+	if (ksamp_phase == 0) {
+		ksamp_phase = 1;
+		for (int c = 0; c < KSAMP_CPUS; c++) {
+			ksamp_idle0[c] = ksamp_idle_now(c);
+		}
+		ksamp_began = mach_absolute_time();
+		ksamp_on = 1;
+		printf("ksamp: sampling for %u s\n", ksamp_dur);
+		clock_interval_to_deadline(ksamp_dur, NSEC_PER_SEC, &deadline);
+		thread_call_enter_delayed(ksamp_call, deadline);
+	} else {
+		ksamp_on = 0;
+		ksamp_print();
+	}
+}
+
+static void
+ksamp_init(void)
+{
+	uint32_t at = 0;
+	uint64_t deadline;
+
+	if (!PE_parse_boot_argn("ksamp_at", &at, sizeof(at)) || at == 0) {
+		return;
+	}
+	PE_parse_boot_argn("ksamp_dur", &ksamp_dur, sizeof(ksamp_dur));
+	ksamp_call = thread_call_allocate(ksamp_fire, NULL);
+	clock_interval_to_deadline(at, NSEC_PER_SEC, &deadline);
+	thread_call_enter_delayed(ksamp_call, deadline);
+}
+STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, ksamp_init);
+
+/* The current thread on processor `cpu` from now on, for drivers under bsd/ (redwood_himax.c: himax_cpu=N); where it runs after */
+int redwood_bind_to_cpu(uint32_t cpu);
+
+int
+redwood_bind_to_cpu(uint32_t cpu)
+{
+	if (cpu < MAX_SCHED_CPUS && processor_array[cpu] != PROCESSOR_NULL) {
+		thread_bind(processor_array[cpu]);
+		thread_block(THREAD_CONTINUE_NULL);
+	}
+	return cpu_number();
+}

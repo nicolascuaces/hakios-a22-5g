@@ -201,6 +201,7 @@ static LCK_MTX_DECLARE(ufs_write_mtx, &ufs_lck_grp);
 
 static volatile int ufs_var_save = VAR_SAVE_NONE;
 static int ufs_var_busy_pid;
+extern int redwood_emmc_var_ready(void);       /* bsd/dev/redwood_emmc.c: the A22's store, in the eMMC */
 
 /* ufs_write=1 and the one partition it is for: everything else answers EROFS as it always did */
 static int ufs_write_part = -1;
@@ -891,6 +892,13 @@ static const struct cdevsw ufs_cdevsw = {
 	.d_type       = D_DISK,
 };
 
+/* does the calling process hold the claim on the store (kern.redwood.var_busy)? */
+int
+redwood_var_claim_held(void)
+{
+	return ufs_var_busy_pid != 0 && ufs_var_busy_pid == proc_selfpid();
+}
+
 /*
  * The orderly end of a run, from osfmk/arm64/loader_return.c, in the thread that is about to hand
  * control back: ask the saver for the data volume and wait for it, so that a run need not have
@@ -905,7 +913,7 @@ redwood_var_save_on_return(void)
 	uint32_t ms = VAR_SAVE_MS;
 	uint64_t waited = 0;
 
-	if (!ufs_ready || ufs_write_part < 0 || ufs_var_save != VAR_SAVE_IDLE) {
+	if (!((ufs_ready && ufs_write_part >= 0) || redwood_emmc_var_ready()) || ufs_var_save != VAR_SAVE_IDLE) {
 		return;
 	}
 	PE_parse_boot_argn("var_save_ms", &ms, sizeof(ms));

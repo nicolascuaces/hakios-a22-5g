@@ -421,7 +421,8 @@ as0_update(uint64_t transtab, uint32_t transcfg)
  * every five seconds in the window server (run 139, 26 October). Taking a buffer out still updates.
  */
 static int mali_fastmap = 1;
-#define TRANSCFG_AARCH64_4K (mali_fastmap ? TRANSCFG_WALK_NC : TRANSCFG_WALK_WB)
+#define TRANSCFG_AARCH64_4K (mali_fastmap == 1 ? TRANSCFG_WALK_NC : TRANSCFG_WALK_WB)
+static volatile int mali_mmu_dirty;   /* mali_fastmap=2 (A22): entries changed, UPDATE before the next job */
 
 static uint64_t *pt_top;
 static uint64_t pt_top_phys;
@@ -853,6 +854,10 @@ redwood_mali_unmap(uint64_t gpu, uint64_t size)
 		FlushPoC_DcacheRegion((vm_offset_t)entry, sizeof(*entry));
 	}
 	lck_mtx_unlock(&mali_lock);
+	if (mali_fastmap == 2) {
+		mali_mmu_dirty = 1;
+		return;
+	}
 	lck_mtx_lock(&mali_job_lock);                   /* an entry taken out: the TLB may hold it */
 	lck_mtx_lock(&mali_lock);
 	as0_update(pt_top_phys, TRANSCFG_AARCH64_4K);
@@ -870,6 +875,10 @@ redwood_mali_unmap(uint64_t gpu, uint64_t size)
 void
 redwood_mali_mapped(void)
 {
+	if (mali_fastmap == 2) {
+		mali_mmu_dirty = 1;
+		return;
+	}
 	if (mali_fastmap) {
 		return;         /* see TRANSCFG_WALK_NC */
 	}
@@ -908,6 +917,10 @@ redwood_mali_submit(uint64_t chain, bool fragment)
 
 	lck_mtx_lock(&mali_job_lock);
 	lck_mtx_lock(&mali_lock);
+	if (mali_mmu_dirty) {
+		mali_mmu_dirty = 0;
+		as0_update(pt_top_phys, TRANSCFG_AARCH64_4K);
+	}
 	wr(mali, JOB_INT_CLEAR, (1u << slot) | (1u << (slot + 16)));
 	wr(mali, js + JS_HEAD_NEXT_LO, (uint32_t)chain);
 	wr(mali, js + JS_HEAD_NEXT_HI, (uint32_t)(chain >> 32));
@@ -1089,12 +1102,21 @@ redwood_mali_wait(uint64_t seq, uint64_t timeout_ns)
 	return done;
 }
 
+#include "redwood_mali_a22.h"   /* A22: el encendido del MT6833, boot-arg mali=2 */
+
 static void
 mali_thread(__unused void *parameter, __unused wait_result_t result)
 {
-	mali_up();
+	uint32_t start = 0;
+
+	(void)PE_parse_boot_argn("mali_start", &start, sizeof(start));
+	if (mali_mode == 2) {
+		mali_up_a22();
+	} else {
+		mali_up();
+	}
 	printf("mali: came up to step %u of 6\n", reached);
-	if (reached >= 6) {
+	if (reached >= 6 && (mali_mode != 2 || start)) {
 		RedwoodMaliStart();             /* programs can have it now (iokit/Kernel/RedwoodMali.cpp) */
 	}
 	for (;;) {
@@ -1140,6 +1162,7 @@ redwood_mali_init(void)
 	if (!PE_parse_boot_argn("mali", &on, sizeof(on)) || on == 0) {
 		return;
 	}
+	mali_mode = on;
 	if (kernel_thread_start(mali_thread, NULL, &thread) == KERN_SUCCESS) {
 		thread_deallocate(thread);
 	}

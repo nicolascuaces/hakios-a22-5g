@@ -214,6 +214,14 @@ static TUNABLE(uint32_t, gFilter, "fb_filter", 1);
 static TUNABLE(uint32_t, gRefreshHz, "fb_hz", kFBRefreshHz);
 static TUNABLE(uint32_t, gOnTheBeat, "fb_beat", 1);
 /*
+ * ... how far ahead of its beat a frame is aimed to be ready, in microseconds (fb_aim; 0: three eighths of a refresh,
+ * 6.25 ms at 60), and by what part of the difference each frame moves the beat (fb_adj, 1 to 64: one eighth). Measured
+ * with fbt_at while dragging: frames ready 9 to 14 ms before their beat -- the beat follows by an eighth, too slowly for
+ * the uneven swaps of a finger's drag.
+ */
+static TUNABLE(uint32_t, gBeatAim, "fb_aim", 0);
+static TUNABLE(uint32_t, gBeatAdjust, "fb_adj", 8);
+/*
  * Boot-arg fb_threads=N (1 to 8): so many processors scale a frame onto the panel together (see
  * drawRows()). Three by default: a frame is in the panel's memory 3 ms after its turn instead of 9
  * to 10 (the phone, 15 October; fb_threads=1 is how it was).
@@ -246,6 +254,25 @@ swapQueue(void)
  * touch takes to show (tools/latency.py; the touch's own lines: bsd/dev/redwood_input.c).
  */
 static TUNABLE(uint32_t, gTouchLat, "touch_lat", 0);
+
+/*
+ * Boot-args fbt_at=SECONDS fbt_dur=SECONDS (default 30): where a frame's time goes. Every frame shown in that window
+ * keeps five times -- its swap handed over (present), taken by the presenter, the GPU done, its beat come, the
+ * pixels in the panel's memory -- and at the end the frames are put in four groups by the time from the frame
+ * before on the panel (to 18 ms: on time at 60; 18-26; 26-35: one refresh late; longer), each with the average of
+ * every step, then 48 frames one by one. With redwood_keep, so the lines outlive the middle of the log.
+ */
+static TUNABLE(uint32_t, gFbtAt, "fbt_at", 0);
+static TUNABLE(uint32_t, gFbtDur, "fbt_dur", 30);
+#define FBT_MAX 4096
+struct FbtFrame {
+	uint64_t arrive, start, ready, shown, drawn;
+	uint32_t fingers, events;       /* fingers down when it was shown, and touch events by then (redwood_input.c) */
+};
+extern "C" uint32_t redwood_touch_fingers, redwood_touch_events;
+static FbtFrame gFbt[FBT_MAX];
+static uint32_t gFbtCount;
+static bool gFbtDone;
 
 static inline uint64_t
 micros(uint64_t absolute)
@@ -311,6 +338,7 @@ public:
 	void flipStart(void);
 	uint32_t        fPanelWidth, fPanelHeight, fRowBytes;
 	uint32_t        fFillWidth, fCropX;         /* fbfit=2: the picture's width on the panel, and how much of it is cut off at each side */
+	uint32_t        fFillHeight, fCropY;        /* fbfit=4: the picture's height on the panel, and how much is cut off above and below */
 	uint32_t        fWidth, fHeight;        /* the display as user space sees it */
 	MiniIOSurface * fDefaultSurface;
 	uint32_t        fSwapID;
@@ -351,6 +379,8 @@ public:
 	uint32_t        fStatSurfaces[8];       /* the first different surfaces the bottom layer was given */
 	uint32_t        fStatHeld, fStatLost;   /* swaps that waited for the one before; that gave up waiting */
 	uint64_t        fSwapTime;              /* when the last swap was handed over */
+	uint64_t        fSwapArrive[SWAP_QUEUE];        /* ... each waiting swap's, and the one being shown's (fbt_at) */
+	uint64_t        fShowArrive;
 	uint32_t        fStatSwapsLate;         /* swaps that came more than a refresh and a quarter after the one before (and no pause) */
 	uint64_t        fStatWaiting;           /* how long frames waited for the GPU here */
 	/* how the display is doing: frames and time spent drawing them here since fStatSince */
@@ -522,6 +552,64 @@ IOMobileFramebuffer::flipStart(void)
 	redwood_keep("MiniIOMobileFramebuffer: fb_flip: two pictures, at %#x and %#x", fFlipPA[0], fFlipPA[1]);
 }
 
+/*
+ * Boot-arg fb_probe=1 (A22, MT6833): the display path's registers READ, nothing written -- before scanning surfaces out
+ * directly (as hackios-lh8n does on the same SoC): which overlay layer LK's picture is read through (disp_ovl0 at
+ * 0x14005000, disp_ovl0_2l at 0x14006000; layer 0 address at +0xf40), how, and whether disp_rdma0 (0x14007000) has a
+ * register that moves by itself, to tell the panel's refresh by. Addresses from the Android device tree.
+ */
+static TUNABLE(uint32_t, gFbProbe, "fb_probe", 0);
+
+static void
+fbProbe(uint64_t physaddr, uint32_t width, uint32_t height, uint32_t rowbytes)
+{
+	static const struct { const char * name; uint32_t base; } blocks[] = {
+		{ "ovl0", 0x5000 }, { "ovl0_2l", 0x6000 },
+	};
+	volatile uint32_t * disp = (volatile uint32_t *) ml_io_map(0x14000000ULL, 0x8000);
+	uint32_t before[64], after[64];
+
+	if (disp == NULL) {
+		redwood_keep("fb_probe: 0x14000000 could not be mapped");
+		return;
+	}
+	redwood_keep("fb_probe: console framebuffer %#llx, %ux%u, %u bytes a row", (unsigned long long) physaddr, width, height,
+	    rowbytes);
+	redwood_keep("fb_probe: mutex en=%#x ctl=%#x mod0=%#x mod1=%#x sof=%#x", disp[0x1020 / 4], disp[0x102c / 4],
+	    disp[0x1030 / 4], disp[0x1034 / 4], disp[0x1028 / 4]);
+	for (unsigned b = 0; b < sizeof(blocks) / sizeof(blocks[0]); b++) {
+		volatile uint32_t * o = disp + blocks[b].base / 4;
+
+		redwood_keep("fb_probe: %s sta=%#x en=%#x roi=%#x src_con=%#x", blocks[b].name, o[0x000 / 4], o[0x00c / 4], o[0x020 / 4],
+		    o[0x02c / 4]);
+		for (unsigned l = 0; l < 2; l++) {
+			volatile uint32_t * r = o + (l * 0x20) / 4;
+
+			redwood_keep("fb_probe: %s L%u con=%#x size=%#x off=%#x pitch=%#x addr=%#x%s", blocks[b].name, l, r[0x030 / 4],
+			    r[0x038 / 4], r[0x03c / 4], r[0x044 / 4], o[(0xf40 + l * 0x20) / 4],
+			    o[(0xf40 + l * 0x20) / 4] == (uint32_t) physaddr && physaddr != 0 ? " <- the console's framebuffer" : "");
+		}
+	}
+	/* disp_rdma0: its first 64 registers, and which of them change on their own within ~3 ms */
+	for (unsigned i = 0; i < 64; i++) {
+		before[i] = disp[(0x7000 + i * 4) / 4];
+	}
+	IODelay(3000);
+	for (unsigned i = 0; i < 64; i++) {
+		after[i] = disp[(0x7000 + i * 4) / 4];
+	}
+	for (unsigned i = 0; i < 64; i += 8) {
+		redwood_keep("fb_probe: rdma0 +%#05x: %08x %08x %08x %08x %08x %08x %08x %08x", i * 4, before[i], before[i + 1],
+		    before[i + 2], before[i + 3], before[i + 4], before[i + 5], before[i + 6], before[i + 7]);
+	}
+	for (unsigned i = 0; i < 64; i++) {
+		if (before[i] != after[i]) {
+			redwood_keep("fb_probe: rdma0 +%#05x moved by itself: %#x -> %#x", i * 4, before[i], after[i]);
+		}
+	}
+	redwood_keep("fb_probe: end");
+}
+
 bool
 IOMobileFramebuffer::start(IOService * provider)
 {
@@ -534,6 +622,9 @@ IOMobileFramebuffer::start(IOService * provider)
 		IOLog("MiniIOMobileFramebuffer: no usable boot framebuffer (%ux%u, depth %u)\n", vinfo.v_width, vinfo.v_height,
 		    vinfo.v_depth);
 		return false;
+	}
+	if (gFbProbe) {
+		fbProbe(vinfo.v_physaddr, vinfo.v_width, vinfo.v_height, vinfo.v_rowbytes);
 	}
 	fLock = IOLockAlloc();
 	fSwapLock = IOLockAlloc();
@@ -568,6 +659,7 @@ IOMobileFramebuffer::start(IOService * provider)
 	 */
 	fFillWidth = fPanelWidth;
 	fCropX = 0;
+	fCropY = 0;
 	if (gFBFit == 2 && fWidth != 0 && fHeight != 0 && (uint64_t) fPanelHeight * fWidth > (uint64_t) fHeight * fPanelWidth + fWidth) {
 		fFillWidth = (uint32_t) ((uint64_t) fPanelHeight * fWidth / fHeight);
 		fCropX = (fFillWidth - fPanelWidth) / 2;
@@ -580,6 +672,21 @@ IOMobileFramebuffer::start(IOService * provider)
 		IOLog("MiniIOMobileFramebuffer: the picture keeps its proportions: %u of the panel's %u rows, from row %u\n",
 		    fit, fPanelHeight, (fPanelHeight - fit) / 2);
 		fPanelHeight = fit;
+	}
+	if (gFBScale == 0 || gFBScale == kFBDefaultScale) {
+		/* A22: the loader says display-scale 2 (the Infinix's); the screen iOS gets is the iPhone X's at 3x */
+		static const char * const places3[][2] = { { "/chosen", "display-scale" }, { "/product", "artwork-scale-factor" } };
+		uint32_t three = kFBDefaultScale;
+
+		for (unsigned i = 0; i < sizeof(places3) / sizeof(places3[0]); i++) {
+			IORegistryEntry * node = IORegistryEntry::fromPath(places3[i][0], gIODTPlane);
+
+			if (node != NULL) {
+				node->setProperty(places3[i][1], &three, sizeof(three));
+				node->release();
+			}
+		}
+		IOLog("MiniIOMobileFramebuffer: display-scale set to 3 (A22)\n");
 	}
 	if (gFBScale != 0 && gFBScale != kFBDefaultScale) {
 		static const char * const places[][2] = { { "/chosen", "display-scale" }, { "/product", "artwork-scale-factor" } };
@@ -621,6 +728,26 @@ IOMobileFramebuffer::start(IOService * provider)
 		fPanelHeight = fHeight;
 		IOLog("MiniIOMobileFramebuffer: the picture one to one: %u of its %u columns, the panel's rows from %u\n",
 		    fWidth - 2 * fCropX, fWidth, (vinfo.v_height - fHeight) / 2);
+	}
+	/*
+	 * fbfit=4: the picture one pixel to a pixel of the panel, nothing scaled, centred, and cut where it is larger
+	 * than the panel -- the A22: the iPhone X's 1125 x 2436 on 1080 x 2400 loses 22 columns at each side and 18
+	 * rows above and below (7 and 6 points of iOS, margins), and a frame onto the panel is a copy of its rows
+	 * instead of every pixel worked out: scaling took ~2.2 ms of six processors a frame (fb_threads=6). The touch
+	 * screen driver (bsd/dev/redwood_himax.c) places fingers the same way.
+	 */
+	fFillHeight = fPanelHeight;     /* (after fbfit=1 and 3, which change fPanelHeight) */
+	if (gFBFit == 4 && fWidth != 0 && fHeight != 0) {
+		fFillWidth = fWidth;
+		fCropX = fWidth > fPanelWidth ? (fWidth - fPanelWidth) / 2 : 0;
+		fFillHeight = fHeight;
+		fCropY = fHeight > fPanelHeight ? (fHeight - fPanelHeight) / 2 : 0;
+		if (fHeight < fPanelHeight) {
+			fBase += (size_t) ((fPanelHeight - fHeight) / 2) * fRowBytes;
+			fPanelHeight = fHeight;
+		}
+		IOLog("MiniIOMobileFramebuffer: fbfit=4: the picture one to one, %u columns and %u rows cut at each side\n",
+		    fCropX, fCropY);
 	}
 	flipStart();
 	fColumn = IONewZero(uint32_t, fPanelWidth);
@@ -925,9 +1052,9 @@ IOMobileFramebuffer::drawLayer(MiniIOSurface * s, const int32_t * src, const int
 	}
 	/* the rectangle on the panel */
 	px0 = (int32_t) ((int64_t) dx * fFillWidth / fWidth) - (int32_t) fCropX;
-	py0 = (int32_t) ((int64_t) dy * fPanelHeight / fHeight);
+	py0 = (int32_t) ((int64_t) dy * fFillHeight / fHeight) - (int32_t) fCropY;
 	px1 = (int32_t) ((int64_t) (dx + dw) * fFillWidth / fWidth) - (int32_t) fCropX;
-	py1 = (int32_t) ((int64_t) (dy + dh) * fPanelHeight / fHeight);
+	py1 = (int32_t) ((int64_t) (dy + dh) * fFillHeight / fHeight) - (int32_t) fCropY;
 	if (px1 <= px0 || py1 <= py0) {
 		return;
 	}
@@ -1234,6 +1361,120 @@ RedwoodFramebufferGrab(uint8_t * out, uint32_t max, uint32_t * width, uint32_t *
 }
 
 /* SwapEnd: the swap is handed to the thread that puts frames on the panel, as soon as that has no other waiting. */
+static uint32_t
+fbtUs(uint64_t later, uint64_t earlier)
+{
+	uint64_t nanos;
+
+	if (later <= earlier) {
+		return 0;
+	}
+	absolutetime_to_nanoseconds(later - earlier, &nanos);
+	return (uint32_t) (nanos / NSEC_PER_USEC);
+}
+
+static void
+fbtReport(void)
+{
+	/* per group: frames, swaps more than 20 ms after the swap before, and the sums of the six steps in microseconds */
+	static const char * const names[4] = { "to 18 ms", "18-26 ms", "26-35 ms", "over 35 ms" };
+	uint32_t n[4] = { 0 }, swapLate[4] = { 0 }, pauses = 0, down[4] = { 0 };
+	uint64_t sum[4][6] = { { 0 } };
+
+	for (uint32_t i = 1; i < gFbtCount; i++) {
+		const FbtFrame * f = &gFbt[i], * b = &gFbt[i - 1];
+		uint32_t frame = fbtUs(f->shown, b->shown), g;
+		uint32_t steps[6] = { fbtUs(f->arrive, b->arrive), fbtUs(f->start, f->arrive), fbtUs(f->ready, f->start),
+			              fbtUs(f->shown, f->ready), fbtUs(f->drawn, f->shown), fbtUs(f->drawn, f->arrive) };
+
+		if (frame >= FRAME_PAUSE * 1000) {
+			pauses++;
+			continue;
+		}
+		g = frame <= 18000 ? 0 : frame <= 26000 ? 1 : frame <= 35000 ? 2 : 3;
+		n[g]++;
+		down[g] += f->fingers != 0;
+		swapLate[g] += steps[0] > 20000;
+		for (int s = 0; s < 6; s++) {
+			sum[g][s] += steps[s];
+		}
+	}
+	/* the drag and what follows it: swap to pixels, and how far each frame's time on the panel is from a refresh */
+	for (int finger = 1; finger >= 0; finger--) {
+		uint32_t frames = 0;
+		uint64_t latency = 0, off = 0;
+
+		for (uint32_t i = 1; i < gFbtCount; i++) {
+			uint32_t on = fbtUs(gFbt[i].shown, gFbt[i - 1].shown);
+
+			if (on < 26000 && (gFbt[i].fingers != 0) == (finger != 0)) {
+				frames++;
+				latency += fbtUs(gFbt[i].drawn, gFbt[i].arrive);
+				off += on > 16667 ? on - 16667 : 16667 - on;
+			}
+		}
+		if (frames != 0) {
+			redwood_keep("fbt: finger %s, frames at about 60: %u, swap to pixels %llu us, off a refresh by %llu us on average",
+			    finger ? "down" : "up", frames, latency / frames, off / frames);
+		}
+	}
+	redwood_keep("fbt: %u frames kept, %u after a pause; per group the averages in us: from the swap before to this "
+	    "swap | swap to presenter | waiting for the GPU | waiting for the beat | copy | swap to pixels in memory", gFbtCount, pauses);
+	for (int g = 0; g < 4; g++) {
+		if (n[g] != 0) {
+			redwood_keep("fbt: %s: %u frames (%u with a finger down), %u of them with their swap over 20 ms after the one before | "
+			    "%llu | %llu | %llu | %llu | %llu | %llu", names[g], n[g], down[g], swapLate[g], sum[g][0] / n[g], sum[g][1] / n[g], sum[g][2] / n[g],
+			    sum[g][3] / n[g], sum[g][4] / n[g], sum[g][5] / n[g]);
+		}
+	}
+	/* 48 frames in a row around a swipe: from 4 before the third time a finger comes down */
+	uint32_t first = 0;
+
+	for (uint32_t i = 5, touches = 0; i < gFbtCount && first == 0; i++) {
+		if (gFbt[i].fingers != 0 && gFbt[i - 1].fingers == 0 && ++touches == 3) {
+			first = i - 4;
+		}
+	}
+	for (uint32_t k = first; first != 0 && k < first + 48 && k < gFbtCount; k++) {
+		const FbtFrame * f = &gFbt[k], * b = &gFbt[k - 1];
+
+		redwood_keep("fbt %u: on panel +%u, swap +%u, presenter %u, gpu %u, beat %u, copy %u, %s, %u touch events", k,
+		    fbtUs(f->shown, b->shown), fbtUs(f->arrive, b->arrive), fbtUs(f->start, f->arrive), fbtUs(f->ready, f->start),
+		    fbtUs(f->shown, f->ready), fbtUs(f->drawn, f->shown), f->fingers ? "DOWN" : "up", f->events - b->events);
+	}
+	redwood_keep("fbt: end");
+}
+
+/* One frame's times, in the window of fbt_at (the presenter's thread only). */
+static void
+fbtFrame(uint64_t arrive, uint64_t start, uint64_t ready, uint64_t shown, uint64_t drawn)
+{
+	static uint64_t from, to;
+	uint64_t now = mach_absolute_time();
+
+	if (from == 0) {
+		nanoseconds_to_absolutetime((uint64_t) gFbtAt * NSEC_PER_SEC, &from);
+		nanoseconds_to_absolutetime((uint64_t) (gFbtAt + gFbtDur) * NSEC_PER_SEC, &to);
+		bool moved = now > to;
+
+		if (moved) {
+			/* (a clock that did not start at the kernel's start: the window from this first frame on, then) */
+			from += now;
+			to += now;
+		}
+		redwood_keep("fbt: frames from %u s to %u s after %s", gFbtAt, gFbtAt + gFbtDur, moved ? "the first" : "the start");
+	}
+	if (now < from) {
+		return;
+	}
+	if (now >= to || gFbtCount == FBT_MAX) {
+		gFbtDone = true;
+		fbtReport();
+		return;
+	}
+	gFbt[gFbtCount++] = (FbtFrame) { arrive, start, ready, shown, drawn, redwood_touch_fingers, redwood_touch_events };
+}
+
 void
 IOMobileFramebuffer::present(const uint8_t * swap)
 {
@@ -1265,6 +1506,7 @@ IOMobileFramebuffer::present(const uint8_t * swap)
 	unsigned slot = (fSwapFirst + fSwapsWaiting) % SWAP_QUEUE;
 
 	memcpy(fSwap[slot], swap, SWAP_SIZE);
+	fSwapArrive[slot] = now;
 	for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
 		uint32_t sid = swapWord(swap, SWAP_SURFACE(layer));
 
@@ -1297,6 +1539,7 @@ IOMobileFramebuffer::presenter(void)
 		}
 		memcpy(swap, fSwap[fSwapFirst], SWAP_SIZE);
 		memcpy(surfaces, fSwapSurfaces[fSwapFirst], sizeof(surfaces));
+		fShowArrive = fSwapArrive[fSwapFirst];
 		IOLockUnlock(fSwapLock);
 		show(swap, surfaces);
 		for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
@@ -1327,6 +1570,8 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 			    swapWord(swap, SWAP_ID), swapWord(swap, SWAP_SURFACE(layer)), SWAP_GPU_MS);
 		}
 	}
+	uint64_t waitedBefore = fStatWaiting;
+
 	fStatWaiting += mach_absolute_time() - began;
 	began = ready = mach_absolute_time();
 	if (gOnTheBeat) {
@@ -1334,6 +1579,10 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 
 		nanoseconds_to_absolutetime(NSEC_PER_SEC / refreshHz(), &period);
 		aim = period * 3 / 8;
+		if (gBeatAim != 0) {
+			nanoseconds_to_absolutetime((uint64_t) gBeatAim * NSEC_PER_USEC, &aim);
+		}
+		uint64_t adjust = gBeatAdjust >= 1 && gBeatAdjust <= 64 ? gBeatAdjust : 8;
 		next = fReady;
 		fReady = began;
 		if (fBeat == 0 || began - next > period * 3 / 2) {
@@ -1342,9 +1591,9 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 			for (next = fBeat + period; next < began; next += period) {
 			}
 			if (next - began > aim) {
-				next -= (next - began - aim) / 8;
+				next -= (next - began - aim) / adjust;
 			} else {
-				next += (aim - (next - began)) / 8;
+				next += (aim - (next - began)) / adjust;
 			}
 			clock_delay_until(next);
 			fBeat = next;
@@ -1429,6 +1678,9 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 		__builtin_arm_dsb(0xf);
 	}
 	drawn = mach_absolute_time();
+	if (gFbtAt != 0 && !gFbtDone) {
+		fbtFrame(fShowArrive, ready - (fStatWaiting - waitedBefore), ready, shown, drawn);
+	}
 	/*
 	 * Its surfaces are on the panel now, and only now may the swap after it be handed over. Until
 	 * 27 October this was done before the copy: the window server, which draws in turn into just

@@ -475,12 +475,17 @@ scp_bring_up(uint32_t step)
  * sample, which the hub waits to have taken) and acknowledges nanohub's. The last sample is
  * kern.redwood.accel: "x y z count", x, y, z in 1/1000 m/s^2, count the records written so far.
  */
+volatile int32_t redwood_ext_accel[4];
+
 static int
 accel_sample(__unused struct sysctl_oid *oidp, __unused void *arg1, __unused int arg2, struct sysctl_req *req)
 {
 	char text[64] = "none";
 
-	if (scp_fifo != 0) {
+	if (scp_fifo == 0 && redwood_ext_accel[3] != 0) {
+		snprintf(text, sizeof(text), "%d %d %d %d", redwood_ext_accel[0], redwood_ext_accel[1], redwood_ext_accel[2],
+		    redwood_ext_accel[3]);   /* the A22's ICM-40607 over SPI (redwood_a22sensors.c, a22sens=6) */
+	} else if (scp_fifo != 0) {
 		uint32_t wp = ((volatile uint32_t *)scp_fifo)[1], at = 16 + (wp >= 44 ? wp - 44 : 0);
 
 		snprintf(text, sizeof(text), "%d %d %d %u", *(volatile int32_t *)(scp_fifo + at + 12),

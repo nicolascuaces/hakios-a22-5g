@@ -106,6 +106,10 @@ count_fingers(uint32_t type, uint32_t finger)
 	}
 }
 
+/* for fbt_at (MiniIOMobileFramebuffer): fingers down from either source (driver or /dev/touch), and touch events so far */
+uint32_t redwood_touch_fingers;
+uint32_t redwood_touch_events;
+
 static void
 touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y, bool from_driver)
 {
@@ -123,6 +127,12 @@ touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y, bool from_dri
 		absolutetime_to_nanoseconds(t->time, &ns);
 		redwood_tl("tl: p %u %u %u %u at %llu\n", type, finger, x, y, ns / 1000);
 	}
+	redwood_touch_events++;
+	if (finger < 32 && type == REDWOOD_TOUCH_DOWN) {
+		redwood_touch_fingers |= 1u << finger;
+	} else if (finger < 32 && type == REDWOOD_TOUCH_UP) {
+		redwood_touch_fingers &= ~(1u << finger);
+	}
 	t->type = type;
 	t->finger = finger;
 	t->x = x > 65535 ? 65535 : x;
@@ -137,6 +147,11 @@ touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y, bool from_dri
 void
 redwood_touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y)
 {
+	extern bool redwood_a22bl_swallow(uint32_t type);   /* redwood_a22bl.c: tap to wake */
+
+	if (type >= REDWOOD_TOUCH_DOWN && type <= REDWOOD_TOUCH_UP && redwood_a22bl_swallow(type)) {
+		return;
+	}
 	touch_post(type, finger, x, y, true);
 }
 
@@ -218,8 +233,15 @@ redwood_input_init(void)
 	redwood_virtio_input_init();
 	redwood_goodix_init();
 	redwood_tcm_init();
+	redwood_himax_init();
 	redwood_buttons_init();
 	redwood_mtkkeys_init();
+	redwood_a22keys_init();
+	redwood_a22connsys_init();
+	redwood_a22audio_init();
+	redwood_a22charge_init();
+	redwood_a22sensors_init();
+	redwood_a22bl_init();
 	redwood_battery_init();
 	redwood_ufs_init();
 	redwood_net_init();

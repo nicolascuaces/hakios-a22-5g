@@ -1505,7 +1505,7 @@ redwood_goodix_init(void)
 	uint32_t enabled = 0;
 	thread_t thread;
 
-	if (!PE_parse_boot_argn("touchscreen", &enabled, sizeof(enabled)) || !enabled) {
+	if (!PE_parse_boot_argn("touchscreen", &enabled, sizeof(enabled)) || enabled != 1) {   /* A22: 3 is the Himax's, not this one */
 		return;
 	}
 	PE_parse_boot_argn("touch_flip", &flip, sizeof(flip));
