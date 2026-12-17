@@ -29,6 +29,10 @@ mkdir -p "$(dirname "$OUT")"
 	"-DXNU_RETURN_AFTER=\"$SECS\"" "-DXNU_EXTRA_ARGS=\"$XNU_ARGS epoch=$(date +%s)\"" "$@" >/dev/null
 python3 "$ROOT/tools/chainboot.py" "$BOOT" "$ROOT/mtkloader/mtkloader.bin" "$IMG" "$ROOT/build-payload.bin"
 
+# a payload whose small image is in xnusys (XL_RDSLOT=1 ./xl_x6826b build): that slot first
+if python3 "$ROOT/tools/rdslot.py" wants "$ROOT/build-payload.bin"; then
+	python3 "$ROOT/tools/rdslot.py" write "$ROOT/build-rdslot.bin" || exit 1
+fi
 $A push "$IMG" /data/local/tmp/xnu-a22.img >/dev/null
 $A shell "su -c 'dd if=/data/local/tmp/xnu-a22.img of=/dev/block/by-name/boot bs=1048576 conv=fsync'" 2>&1 | tail -1
 L=$(wc -c < "$IMG" | tr -d " ")

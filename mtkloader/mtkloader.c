@@ -252,6 +252,7 @@ struct payload_info {
 	uint32_t kernel_size;
 	const uint8_t *ramdisk;
 	uint32_t ramdisk_size;
+	const uint8_t *rdslot;          /* "rdslot": the small image is in xnusys (rdslot_load) */
 };
 
 /* The XNU symbols the loader works with (kernel virtual addresses, 0 if absent). */
@@ -512,6 +513,8 @@ static int parse_payload(struct payload_info *pi)
 		if (strcmp(e->name, "kernel") == 0) {
 			pi->kernel = p + sizeof(*e);
 			pi->kernel_size = e->size;
+		} else if (strcmp(e->name, "rdslot") == 0 && e->size >= 16) {
+			pi->rdslot = p + sizeof(*e);
 		} else if (strcmp(e->name, "ramdisk") == 0) {
 			pi->ramdisk = p + sizeof(*e);
 			pi->ramdisk_size = e->size;
@@ -720,6 +723,82 @@ static uint64_t load_system_image(void)
 	out_dec(size / 1024 / (ms ? ms : 1) * 1000 / 1024);
 	out(" MB/s)\n");
 	return size;
+}
+
+/*
+ * The small image (root.apfs) in a slot of xnusys instead of the payload, so that the boot partition (32 MiB for
+ * Android's kernel, this loader and XNU's) does not limit it: tools/rdslot.py writes it from Android, past the
+ * system image and clear of /private/var's store at the partition's end. The slot is RDSLOT_MB long and ends
+ * RDSLOT_END_GAP_MB before the partition does: [end - 640 MB, end - 576 MB) with these numbers -- 64 MB more of
+ * nothing between it and the 512 MB the kernel may write (redwood_emmc.c, EMMC_W_BYTES).
+ *
+ * Its first 4 KB are a header: "XNURDSLT", the image's stamp (u64) and its length (u64); the image follows. The
+ * payload's "rdslot" entry carries the stamp and the length it was built with, and the slot is used only when
+ * both match: a slot left from another build is never booted.
+ */
+#define RDSLOT_MB           64ULL
+#define RDSLOT_END_GAP_MB   576ULL
+#define RDSLOT_HDR          4096u
+
+static uint8_t rdslot_hdr[512] __attribute__((aligned(16)));
+
+/* The small image read to dst; returns its length, 0 if the slot does not hold the one the payload names. */
+static uint32_t rdslot_load(const uint8_t *want, void *dst)
+{
+	uint64_t lba, blocks, t0 = dbg_ticks(), f = dbg_freq();
+	uint64_t stamp, size;
+
+	memcpy(&stamp, want, 8);
+	memcpy(&size, want + 8, 8);
+	if (!gpt_find(SYSTEM_PART, &lba, &blocks)) {
+		out("rdslot: no " SYSTEM_PART " partition\n");
+		return 0;
+	}
+	if (blocks * 512 < (RDSLOT_END_GAP_MB + RDSLOT_MB) << 20 ||
+	    size == 0 || size + RDSLOT_HDR > RDSLOT_MB << 20) {
+		out("rdslot: does not fit\n");
+		return 0;
+	}
+	uint64_t at = lba + blocks - ((RDSLOT_END_GAP_MB + RDSLOT_MB) << 20) / 512;
+	if (!msdc_read(at, 1, rdslot_hdr)) {
+		out("rdslot: cannot read the header: ");
+		out(msdc_last.what);
+		out("\n");
+		return 0;
+	}
+	uint64_t has_stamp, has_size;
+	memcpy(&has_stamp, rdslot_hdr + 8, 8);
+	memcpy(&has_size, rdslot_hdr + 16, 8);
+	if (memcmp_n(rdslot_hdr, "XNURDSLT", 8) || has_stamp != stamp || has_size != size) {
+		out("rdslot: the slot holds another image (stamp ");
+		out_hex(has_stamp);
+		out(", the payload wants ");
+		out_hex(stamp);
+		out(")\n");
+		return 0;
+	}
+	at += RDSLOT_HDR / 512;
+	for (uint64_t done = 0; done < size; ) {
+		uint64_t left = (size - done + 511) / 512;
+		uint32_t n = left > 4096 ? 4096 : (uint32_t)left;   /* 2 MB at a time */
+
+		if (!msdc_read(at + done / 512, n, (uint8_t *)dst + done)) {
+			out("rdslot: failed at ");
+			out_dec(done >> 20);
+			out(" MB: ");
+			out(msdc_last.what);
+			out("\n");
+			return 0;
+		}
+		done += (uint64_t)n * 512;
+	}
+	uint64_t ms = (dbg_ticks() - t0) * 1000 / f;
+	out("rdslot: ");
+	out_dec(size);
+	out(" bytes of " SYSTEM_PART " in ");
+	out_dec(ms);
+	out(" ms\n");
+	return (uint32_t)size;
 }
 
 /* ---- device tree for XNU ---- */
@@ -2319,10 +2398,20 @@ static void __attribute__((noreturn)) run_xnu(void)
 
 	uint64_t kern_hi = (kva_to_pa(vm_hi) + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
 	uint64_t rd_pa = kern_hi;
-	uint64_t rd_size = (pi.ramdisk_size + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
-	if (rd_size) {
-		memset((void *)rd_pa, 0, rd_size);
+	uint32_t rd_len = 0;
+	if (pi.rdslot) {
+		rd_len = rdslot_load(pi.rdslot, (void *)rd_pa);
+		if (rd_len == 0) {
+			out(pi.ramdisk ? "rdslot: the payload's own small image instead\n" : "rdslot: NO small image this boot\n");
+		}
+	}
+	if (rd_len == 0 && pi.ramdisk_size) {
 		memcpy((void *)rd_pa, pi.ramdisk, pi.ramdisk_size);
+		rd_len = pi.ramdisk_size;
+	}
+	uint64_t rd_size = (rd_len + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
+	if (rd_size > rd_len) {
+		memset((void *)(rd_pa + rd_len), 0, rd_size - rd_len);
 	}
 	/* and the big one off the flash, if it is there (with XNU_ROOT_EMMC the kernel reads it itself) */
 	uint64_t sys_size = XNU_ROOT_EMMC ? 0 : load_system_image();

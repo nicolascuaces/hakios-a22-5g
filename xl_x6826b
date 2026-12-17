@@ -68,7 +68,12 @@ build_payload_and_img() {
 	local rd="${XL_RAMDISK:-userland/root.apfs}"
 	local cmd="${XL_CMDLINE:- -v}"
 	local payload_args="loader.efi=$L kernel=$K"
-	if [ -f "$rd" ]; then
+	rm -f build-rdslot.bin build-rdslot.ent
+	if [ -f "$rd" ] && [ -n "$XL_RDSLOT" ]; then
+		# XL_RDSLOT=1: the small image in a slot of xnusys (tools/rdslot.py), the payload naming it only
+		python3 tools/rdslot.py make "$rd" build-rdslot.bin build-rdslot.ent || exit 1
+		payload_args="$payload_args rdslot=build-rdslot.ent"
+	elif [ -f "$rd" ]; then
 		payload_args="$payload_args ramdisk=$rd"
 	fi
 	echo "xl_x6826b: creating payload with $payload_args (cmdline: '$cmd')..."
