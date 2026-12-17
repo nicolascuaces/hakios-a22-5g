@@ -2337,7 +2337,7 @@ index df672c65b144..d7e1da7c5db2 100644
  
  	bool reserved11;
 diff --git c/osfmk/arm64/arm_vm_init.c w/osfmk/arm64/arm_vm_init.c
-index d89b0f19cff7..4c0df66be2da 100644
+index d89b0f19cff7..1100fa0c1b57 100644
 --- c/osfmk/arm64/arm_vm_init.c
 +++ w/osfmk/arm64/arm_vm_init.c
 @@ -340,6 +340,51 @@ SECURITY_READ_ONLY_LATE(vm_offset_t)     static_memory_end;
@@ -2345,7 +2345,7 @@ index d89b0f19cff7..4c0df66be2da 100644
  SECURITY_READ_ONLY_LATE(pmap_paddr_t)    avail_end;
  SECURITY_READ_ONLY_LATE(pmap_paddr_t)    real_avail_end;
 +/* A22 dram2: a hole inside [gPhysBase, real_avail_end) that is not ours (modem); 0, 0 = none */
-+#define RAM_HOLES_MAX 8         /* A22 dram4 */
++#define RAM_HOLES_MAX 32        /* A22 dram5: 17 holes */
 +pmap_paddr_t ram_hole_s[RAM_HOLES_MAX], ram_hole_e[RAM_HOLES_MAX];       /* sorted, [start, end) */
 +unsigned ram_hole_n;
 +
@@ -2397,7 +2397,7 @@ index d89b0f19cff7..4c0df66be2da 100644
  } ptov_table_entry;
  
 -#define PTOV_TABLE_SIZE 8
-+#define PTOV_TABLE_SIZE 16      /* A22 dram3: more pieces of the physical map (was 8) */
++#define PTOV_TABLE_SIZE 32      /* A22 dram5: a piece per gap between 16 holes, and the kernel's (was 8, dram3 16) */
  SECURITY_READ_ONLY_LATE(static ptov_table_entry)        ptov_table[PTOV_TABLE_SIZE];
  SECURITY_READ_ONLY_LATE(static boolean_t)               kva_active = FALSE;
  
@@ -2442,7 +2442,7 @@ index d89b0f19cff7..4c0df66be2da 100644
  	gPhysBase = args->physBase;
 +	{
 +		uint32_t hole_start_mb = 0, hole_end_mb = 0;
-+		char holes[96] = { 0 };
++		char holes[256] = { 0 };
 +
 +		/* the pairs of the dram2 and dram3 loaders */
 +		if (PE_parse_boot_argn("ram_hole_start_mb", &hole_start_mb, sizeof(hole_start_mb)) &&

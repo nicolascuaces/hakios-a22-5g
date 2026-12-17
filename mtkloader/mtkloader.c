@@ -44,10 +44,24 @@
 #ifdef A22_DRAM3_ONLY
 #define XNU_PHYS_BASE       0xa0000000ULL
 #define XNU_MEM_SIZE        0x9e000000ULL
-#else
+#elif defined(A22_DRAM4_ONLY) || defined(A22_DRAM5_HIGH_ONLY)
 /* A22 dram4: 0x80000000..0x13dffffff is one span for XNU with six holes (ram_holes boot-arg below). Usable 2370 MB. */
 #define XNU_PHYS_BASE       0x80000000ULL
 #define XNU_MEM_SIZE        0xbe000000ULL
+#else
+/*
+ * A22 dram5: 0x4a000000..0x13dffffff, with 17 holes: what Android's /proc/iomem does not call "System RAM", rounded
+ * out to whole MB, and what the loader keeps for itself -- ramoops (0x48090000), LK's framebuffer that the panel
+ * still scans (0x7c9b0000, LK_FB_SIZE), the run marker and XNU's panic log (0x80000000, 0x80100000). Below
+ * 0x4a000000 stay the loader, LK's copy of the boot image (Android's kernel, for the way back), ramoops and the
+ * ATF's memory (0x48c00000): not 0x48000000, since XNU hands what lies under its image to the VM whole, holes or
+ * not (arm_vm_prot_finalize), and with that base the ATF's 2 MB were written into and the phone froze (run d1).
+ * The modem's 512 MB at 0xe0000000 is now only what Android does not have. Also kept out: CONNSYS's memory, given to
+ * the Wi-Fi chip by the kernel at fixed addresses (redwood_a22connsys.c 0x60000000 8 MB, redwood_a22wifi.c's DMA
+ * 0x61000000 1 MB): run d4 had its vnode zone written over. Back out: -DA22_DRAM4_ONLY.
+ */
+#define XNU_PHYS_BASE       0x4a000000ULL
+#define XNU_MEM_SIZE        0xf4000000ULL
 #endif
 #endif
 #endif
@@ -2449,9 +2463,20 @@ static void __attribute__((noreturn)) run_xnu(void)
 		static const char hole[] = " ram_hole_start_mb=3584 ram_hole_end_mb=4096";
 #elif defined(A22_DRAM3_ONLY)
 		static const char hole[] = " ram_hole_start_mb=2966 ram_hole_end_mb=3072 ram_hole2_start_mb=3584 ram_hole2_end_mb=4096";
-#else
+#elif defined(A22_DRAM4_ONLY)
 		/* A22 dram4: the holes in hex MB: START-END, ... */
 		static const char hole[] = " ram_holes=8a0-8ca,8e0-8e2,8f0-8f4,9fc-a00,b96-c00,e00-1000";
+#elif defined(A22_DRAM5_LOW_ONLY)
+		/* A22 dram5, the low memory only: above 0x80000000 dram4's holes (for telling a fault's half apart) */
+		static const char hole[] = " ram_holes=600-612,769-7b0,7c9-802,8a0-8ca,8e0-8e2,8f0-8f4,9fc-a00,b96-c00,e00-1000";
+#elif defined(A22_DRAM5_HIGH_ONLY)
+		/* A22 dram5, the finer holes above 0x80000000 only, on dram4's base */
+		static const char hole[] = " ram_holes=8a0-8ca,8e0-8e2,8f0-8f4,9fc-a00,"
+		    "b96-b99,be0-be6,bf0-bf6,bfd-c00,e00-e20,e25-e26,e30-e32,e40-eac,faf-fd3,ffe-1000";
+#else
+		/* A22 dram5 (above); 0xe1ff0000-0xe25a0000 is the modem's drdi_memory, plain RAM to Android but not to us (run d5) */
+		static const char hole[] = " ram_holes=600-612,769-7b0,7c9-802,8a0-8ca,8e0-8e2,8f0-8f4,9fc-a00,"
+		    "b96-b99,be0-be6,bf0-bf6,bfd-c00,e00-e26,e30-e32,e40-eac,faf-fd3,ffe-1000";
 #endif
 		uint32_t n = 0;
 
@@ -2460,6 +2485,9 @@ static void __attribute__((noreturn)) run_xnu(void)
 		}
 		if (n + sizeof(hole) <= sizeof(ba->commandLine)) {
 			memcpy(ba->commandLine + n, hole, sizeof(hole));
+		} else {
+			out("THE BOOT-ARGS ARE FULL: no ram_holes, and XNU would use memory that is not its own\n");
+			chain_android();
 		}
 	}
 #endif
