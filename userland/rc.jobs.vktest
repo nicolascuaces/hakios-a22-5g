@@ -1,0 +1,6 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Vulkan on the Mali (RC_JOBS=rc.jobs.vktest, VULKAN=1): bin/vk_test loads PanVK (tools/mk-panvk.sh), finds the GPU,
+# makes a device and computes 4096 numbers with it; its "vk_test:" lines are kept in the kernel's log.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/vk_test
+/redwood/bin/cputop 10 8

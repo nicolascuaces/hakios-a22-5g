@@ -31,6 +31,8 @@
 #                                   and nothing changes (src/inject.c, opengl_es()).
 #                                   GL=test: only the library and bin/gl_test (a triangle, src/gl_test.c;
 #                                   RC_JOBS=rc.jobs.gltest runs it); the window server stays as it is.
+#                      VULKAN=1     with Mesa's Vulkan driver for the Mali (PanVK, Valhall v9: tools/mk-panvk.sh
+#                                   first) as lib/libvulkan_panfrost.dylib, and bin/vk_test (src/vk_test.c)
 #                      METAL=1      with the Metal driver (src/redwoodmetal.m over src/metal) as the bundle
 #                                   lib/RedwoodMetal.bundle, bin/metal_props and bin/metal_drv_test. Wants GL=1 (on
 #                                   the Mali the driver compiles through libOSMesa, lib/libredwoodair.dylib) and
@@ -302,6 +304,14 @@ if [ -d $IOS/rootfs/usr/lib ]; then
 					-framework IOSurface -lobjc $M/libOSMesa.8.dylib -o obj/libredwood-appgl.dylib src/inject_appgl.c
 			fi
 			$DYN -framework CoreFoundation -framework IOKit $M/libOSMesa.8.dylib -o obj/gl_test src/gl_test.c
+			# VULKAN=1: Mesa's Vulkan driver for the Mali (PanVK, Valhall v9: tools/mk-panvk.sh) and bin/vk_test,
+			# which loads it, finds the GPU and computes with it (src/vk_test.c)
+			if [ -n "${VULKAN:-}" ]; then
+				PV=../xnu-deps/build/panvk
+				[ -f $PV/out/libvulkan_panfrost.dylib ] || { echo "build.sh: VULKAN=1 wants tools/mk-panvk.sh first" >&2; exit 1; }
+				$DYN -I$PV/src-panvk/include -o obj/vk_test src/vk_test.c
+				cp $PV/out/libvulkan_panfrost.dylib obj/
+			fi
 			cp $M/libOSMesa.8.dylib obj/
 			# air_run draws with a Metal shader translated by the AIR frontend
 			# and reads the pixels back (docs/air.md). It is built inside the
@@ -382,6 +392,7 @@ if [ -d $IOS/rootfs/usr/lib ]; then
 		[ -f obj/air_run ] && cp obj/air_run root/bin/
 		[ "$GL" = test ] || cp obj/libredwood-gl.dylib root/lib/
 		if [ -n "$APPGL" ] && [ -f obj/libredwood-appgl.dylib ]; then cp obj/libredwood-appgl.dylib root/lib/; fi
+		if [ -n "${VULKAN:-}" ]; then cp obj/libvulkan_panfrost.dylib root/lib/; cp obj/vk_test root/bin/; fi
 	fi
 	# a program is not started with a library that is not there: it would not start at all
 	echo "$INJECT" | while read -r library names; do

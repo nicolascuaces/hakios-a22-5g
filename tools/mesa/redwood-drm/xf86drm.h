@@ -30,6 +30,62 @@ typedef struct _drmVersion {
 	char *desc;
 } drmVersion, *drmVersionPtr;
 
+/*
+ * Devices, as Vulkan's runtime finds GPUs (Mesa 27's PanVK: vk_instance.c, wsi_common_drm.c): libdrm's structures,
+ * the fields read of them. There is one here: the Mali (RedwoodMali), a platform device whose render node is
+ * /dev/null -- the descriptor that means "the GPU" to this stand-in -- and that PanVK opens with drmOpenWithType().
+ */
+#define DRM_NODE_CONTROL        1
+#define DRM_NODE_MAX            3
+#define DRM_BUS_PCI             0
+#define DRM_BUS_USB             1
+#define DRM_BUS_PLATFORM        2
+#define DRM_BUS_HOST1X          3
+#define DRM_DEVICE_GET_PCI_REVISION (1 << 0)
+
+typedef struct _drmPciBusInfo {
+	uint16_t domain;
+	uint8_t bus, dev, func;
+} drmPciBusInfo, *drmPciBusInfoPtr;
+
+typedef struct _drmPciDeviceInfo {
+	uint16_t vendor_id, device_id, subvendor_id, subdevice_id;
+	uint8_t revision_id;
+} drmPciDeviceInfo, *drmPciDeviceInfoPtr;
+
+#define DRM_PLATFORM_DEVICE_NAME_LEN 512
+typedef struct _drmPlatformBusInfo {
+	char fullname[DRM_PLATFORM_DEVICE_NAME_LEN];
+} drmPlatformBusInfo, *drmPlatformBusInfoPtr;
+
+typedef struct _drmPlatformDeviceInfo {
+	char **compatible;              /* NULL terminated */
+} drmPlatformDeviceInfo, *drmPlatformDeviceInfoPtr;
+
+typedef struct _drmDevice {
+	char **nodes;                   /* DRM_NODE_MAX of them, those in available_nodes set */
+	int available_nodes;            /* 1 << DRM_NODE_* */
+	int bustype;
+	union {
+		drmPciBusInfoPtr pci;
+		drmPlatformBusInfoPtr platform;
+		void *other;
+	} businfo;
+	union {
+		drmPciDeviceInfoPtr pci;
+		drmPlatformDeviceInfoPtr platform;
+		void *other;
+	} deviceinfo;
+} drmDevice, *drmDevicePtr;
+
+int drmGetDevices2(uint32_t flags, drmDevicePtr devices[], int max_devices);
+int drmGetDevices(drmDevicePtr devices[], int max_devices);
+int drmGetDevice2(int fd, uint32_t flags, drmDevicePtr *device);
+int drmGetDevice(int fd, drmDevicePtr *device);
+void drmFreeDevice(drmDevicePtr *device);
+void drmFreeDevices(drmDevicePtr devices[], int count);
+int drmDevicesEqual(drmDevicePtr a, drmDevicePtr b);
+
 int drmOpenWithType(const char *name, const char *busid, int type);
 int drmIoctl(int fd, unsigned long request, void *arg);
 int drmCommandWrite(int fd, unsigned long index, const void *data, unsigned long size);
@@ -57,6 +113,10 @@ int drmSyncobjTimelineWait(int fd, uint32_t *handles, uint64_t *points, unsigned
     unsigned flags, uint32_t *first);
 int drmSyncobjTransfer(int fd, uint32_t dst, uint64_t dst_point, uint32_t src, uint64_t src_point, uint32_t flags);
 int drmCloseBufferHandle(int fd, uint32_t handle);
+int drmSyncobjSignal(int fd, const uint32_t *handles, uint32_t count);
+int drmSyncobjTimelineSignal(int fd, const uint32_t *handles, uint64_t *points, uint32_t count);
+int drmSyncobjQuery(int fd, uint32_t *handles, uint64_t *points, uint32_t count);
+int drmSyncobjQuery2(int fd, uint32_t *handles, uint64_t *points, uint32_t count, uint32_t flags);
 
 /* Not libdrm's: a buffer's memory in this process, in place of mmap() on the device (freedreno_bo.c is patched to call these). */
 void *redwood_drm_map(int fd, uint32_t handle, uint64_t size);

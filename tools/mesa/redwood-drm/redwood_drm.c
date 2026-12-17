@@ -416,6 +416,10 @@ drmIoctl(int fd, unsigned long request, void *arg)
 			return 0;
 		}
 	}
+	/* (the submission's jc as the caller gave it: the kernel writes the job's number over it, and PanVK reads the
+	 * job chain at jc again after the submission -- Mesa 27, PANVK_DEBUG=sync/trace) */
+	uint64_t jc_given = mali && (request & 0xff) == 0x40 ? ((struct redwood_submit *)arg)->jc : 0;
+
 	error = call((unsigned)(request & 0xff), arg, IOCPARM_LEN(request));
 	if (mali && error == 0 && (request & 0xff) == 0x42 && IOCPARM_LEN(request) >= sizeof(struct panfrost_create)) {
 		made_note(arg);
@@ -430,6 +434,7 @@ drmIoctl(int fd, unsigned long request, void *arg)
 		if (submit->out_sync != 0) {
 			syncobj_seq[submit->out_sync % FENCES] = submit->jc;
 		}
+		submit->jc = jc_given;
 	}
 
 	(void)fd;
@@ -747,6 +752,126 @@ drmSyncobjTransfer(int fd, uint32_t dst, uint64_t dst_point, uint32_t src, uint6
 		syncobj_seq[dst % FENCES] = syncobj_seq[src % FENCES];
 	}
 	return mali ? 0 : none();
+}
+
+/*
+ * Mesa 27 (PanVK, src/util/u_sync_provider.c): a fence signalled from the processor is one that is done -- the
+ * number of no job; and a timeline's point is not kept (drmGetCap gives no DRM_CAP_SYNCOBJ_TIMELINE, so Vulkan's
+ * timelines are made of these binary ones by Mesa itself).
+ */
+int
+drmSyncobjSignal(int fd, const uint32_t *handles, uint32_t count)
+{
+	return drmSyncobjReset(fd, handles, count);
+}
+
+int
+drmSyncobjTimelineSignal(int fd, const uint32_t *handles, uint64_t *points, uint32_t count)
+{
+	(void)points;
+	return drmSyncobjReset(fd, handles, count);
+}
+
+int
+drmSyncobjQuery2(int fd, uint32_t *handles, uint64_t *points, uint32_t count, uint32_t flags)
+{
+	(void)fd;
+	(void)handles;
+	(void)flags;
+	for (uint32_t i = 0; i < count; i++) {
+		points[i] = 0;
+	}
+	return mali ? 0 : none();
+}
+
+int
+drmSyncobjQuery(int fd, uint32_t *handles, uint64_t *points, uint32_t count)
+{
+	return drmSyncobjQuery2(fd, handles, points, count, 0);
+}
+
+/*
+ * The one device (xf86drm.h): the Mali, if the kernel has RedwoodMali. One structure, never freed (it is the same
+ * for everyone who asks): its render node /dev/null, its platform name "mali", compatible "arm,mali-valhall-jm".
+ */
+static char *mali_nodes[DRM_NODE_MAX] = { NULL, NULL, (char *)"/dev/null" };
+static char *mali_compatible[] = { (char *)"arm,mali-valhall-jm", NULL };
+static drmPlatformBusInfo mali_bus = { .fullname = "/soc/mali" };
+static drmPlatformDeviceInfo mali_info = { .compatible = mali_compatible };
+static drmDevice mali_device = {
+	.nodes = mali_nodes, .available_nodes = 1 << DRM_NODE_RENDER, .bustype = DRM_BUS_PLATFORM,
+	.businfo.platform = &mali_bus, .deviceinfo.platform = &mali_info,
+};
+
+static int
+mali_present(void)
+{
+	io_service_t service = IOServiceGetMatchingService(0, IOServiceMatching(REDWOOD_MALI_SERVICE));
+
+	if (service == IO_OBJECT_NULL) {
+		return 0;
+	}
+	IOObjectRelease(service);
+	return 1;
+}
+
+int
+drmGetDevices2(uint32_t flags, drmDevicePtr devices[], int max_devices)
+{
+	(void)flags;
+	if (!mali_present()) {
+		return 0;
+	}
+	if (devices != NULL && max_devices >= 1) {
+		devices[0] = &mali_device;
+	}
+	return 1;
+}
+
+int
+drmGetDevices(drmDevicePtr devices[], int max_devices)
+{
+	return drmGetDevices2(0, devices, max_devices);
+}
+
+int
+drmGetDevice2(int fd, uint32_t flags, drmDevicePtr *device)
+{
+	(void)fd;
+	(void)flags;
+	if (!mali_present()) {
+		errno = ENODEV;
+		return -ENODEV;
+	}
+	*device = &mali_device;
+	return 0;
+}
+
+int
+drmGetDevice(int fd, drmDevicePtr *device)
+{
+	return drmGetDevice2(fd, 0, device);
+}
+
+void
+drmFreeDevice(drmDevicePtr *device)
+{
+	if (device != NULL) {
+		*device = NULL;
+	}
+}
+
+void
+drmFreeDevices(drmDevicePtr devices[], int count)
+{
+	(void)devices;
+	(void)count;
+}
+
+int
+drmDevicesEqual(drmDevicePtr a, drmDevicePtr b)
+{
+	return a == b;
 }
 
 /* A buffer's handle given back: Linux's GEM_CLOSE. */

@@ -1,0 +1,380 @@
+--- a/meson.build
++++ b/meson.build
+@@ -816,7 +816,15 @@
+   # dependencies (such as vk-runtime) linking to it
+   dep_libdrm = null_dep
+ endif
+-if dep_libdrm.found()
++if host_machine.system() == 'darwin' and with_panfrost_vk
++  # No DRM on this system: panfrost's requests go to the kernel's driver (RedwoodMali) through a stand-in for
++  # libdrm, src/redwood-drm (put there by redwood's tools/mk-panvk.sh), built into the panfrost kmod library.
++  dep_libdrm = declare_dependency(
++    include_directories : include_directories('src/redwood-drm'),
++    link_args : ['-framework', 'IOKit', '-framework', 'CoreFoundation'],
++  )
++  pre_args += '-DHAVE_LIBDRM'
++elif dep_libdrm.found()
+   pre_args += '-DHAVE_LIBDRM'
+   if with_dri_platform == 'drm' and with_dri
+     with_gallium_drisw_kms = true
+--- a/src/panfrost/lib/kmod/kbase_kmod_none.c
++++ b/src/panfrost/lib/kmod/kbase_kmod_none.c
+@@ -0,0 +1,50 @@
++/*
++ * Darwin (redwood): no Arm kbase here -- the Mali is reached through RedwoodMali, which speaks panfrost's DRM requests
++ * (src/redwood-drm). kbase_kmod.c is Linux's /dev/mali0 and is not built; PanVK calls into its entry points behind
++ * pan_kmod_dev_is_kbase(), which is false here, so none of the rest is ever reached.
++ */
++#include <stddef.h>
++#include "util/macros.h"
++#include "kbase_kmod.h"
++
++bool pan_kmod_dev_is_kbase(UNUSED const struct pan_kmod_dev *dev) { return false; }
++struct util_sync_provider *pan_kmod_kbase_sync_provider(void) { return NULL; }
++uint64_t pan_kmod_kbase_submit_async(UNUSED struct pan_kmod_dev *dev, UNUSED const struct pan_kmod_kbase_atom *atoms,
++                                     UNUSED unsigned nr_atoms, UNUSED int *fence_fd, UNUSED pan_kmod_kbase_done_cb done,
++                                     UNUSED void *data) { return 0; }
++void pan_kmod_kbase_wait_seq(UNUSED struct pan_kmod_dev *dev, UNUSED uint64_t seq) {}
++bool pan_kmod_kbase_wait_seq_timeout(UNUSED struct pan_kmod_dev *dev, UNUSED uint64_t seq,
++                                     UNUSED int64_t abs_timeout_ns) { return false; }
++bool pan_kmod_kbase_submit(UNUSED struct pan_kmod_dev *dev, UNUSED const struct pan_kmod_kbase_atom *atoms,
++                           UNUSED unsigned nr_atoms) { return false; }
++void pan_kmod_kbase_sync_submitted(UNUSED const uint32_t *handles, UNUSED unsigned count) {}
++void pan_kmod_kbase_sync_attach_fd(UNUSED const uint32_t *handles, UNUSED unsigned count, UNUSED int fd) {}
++int pan_kmod_kbase_sync_merged_fd(UNUSED const uint32_t *handles, UNUSED unsigned count) { return -1; }
++void pan_kmod_kbase_sync_attach_csf(UNUSED const uint32_t *handles, UNUSED unsigned count, UNUSED const void *group,
++                                    UNUSED uint64_t seq) {}
++bool pan_kmod_kbase_sync_csf_wait_seq(UNUSED const uint32_t *handles, UNUSED unsigned count,
++                                      UNUSED const void *group, UNUSED uint64_t *seq) { return false; }
++uint64_t pan_kmod_kbase_bo_map_repeated(UNUSED struct pan_kmod_bo *bo, UNUSED unsigned count,
++                                        UNUSED uint64_t align) { return 0; }
++void pan_kmod_kbase_unmap_repeated(UNUSED struct pan_kmod_bo *bo, UNUSED uint64_t va, UNUSED unsigned count) {}
++bool pan_kmod_kbase_is_csf(UNUSED const struct pan_kmod_dev *dev) { return false; }
++const struct drm_panthor_csif_info *pan_kmod_kbase_csif_props(UNUSED const struct pan_kmod_dev *dev) { return NULL; }
++bool pan_kmod_kbase_frag_slot_writes(UNUSED const struct pan_kmod_dev *dev) { return false; }
++struct pan_kmod_kbase_csf_group *
++pan_kmod_kbase_csf_group_create(UNUSED struct pan_kmod_dev *dev, UNUSED unsigned nr_queues, UNUSED uint64_t compute_mask,
++                                UNUSED uint64_t fragment_mask, UNUSED uint8_t max_compute, UNUSED uint8_t max_fragment,
++                                UNUSED uint8_t priority) { return NULL; }
++void pan_kmod_kbase_csf_group_destroy(UNUSED struct pan_kmod_kbase_csf_group *group) {}
++bool pan_kmod_kbase_csf_tiler_heap_create(UNUSED struct pan_kmod_dev *dev, UNUSED uint32_t chunk_size,
++                                          UNUSED uint32_t initial_chunks, UNUSED uint32_t max_chunks,
++                                          UNUSED uint16_t target_in_flight, UNUSED uint64_t *heap_ctx_va,
++                                          UNUSED uint64_t *first_chunk_va) { return false; }
++void pan_kmod_kbase_csf_tiler_heap_destroy(UNUSED struct pan_kmod_dev *dev, UNUSED uint64_t heap_ctx_va) {}
++uint64_t pan_kmod_kbase_csf_submit(UNUSED struct pan_kmod_kbase_csf_group *group,
++                                   UNUSED const struct pan_kmod_kbase_cs_call *calls, UNUSED unsigned nr_calls,
++                                   UNUSED uint32_t signal_queue_mask, UNUSED uint64_t wait_seq,
++                                   UNUSED pan_kmod_kbase_done_cb done, UNUSED void *data) { return 0; }
++bool pan_kmod_kbase_csf_wait(UNUSED struct pan_kmod_kbase_csf_group *group, UNUSED uint64_t seq,
++                             UNUSED int64_t abs_timeout_ns) { return false; }
++int pan_kmod_kbase_csf_fence_fd(UNUSED struct pan_kmod_kbase_csf_group *group, UNUSED uint64_t seq) { return -1; }
++bool pan_kmod_kbase_csf_group_faulted(UNUSED const struct pan_kmod_kbase_csf_group *group) { return false; }
+--- a/src/panfrost/lib/kmod/meson.build
++++ b/src/panfrost/lib/kmod/meson.build
+@@ -17,6 +17,13 @@
+   libpankmod_lib_link_with += libvdrm
+ endif
+ 
++# Darwin (redwood): the stand-in for libdrm (src/redwood-drm) built here, and kbase (Linux's /dev/mali0) replaced by
++# entry points that are never reached (kbase_kmod_none.c: pan_kmod_dev_is_kbase() is false).
++if host_machine.system() == 'darwin'
++  libpankmod_lib_code = ['pan_kmod.c', 'panfrost_kmod.c', 'panthor_kmod.c', 'kbase_kmod_none.c',
++                         '../../../redwood-drm/redwood_drm.c']
++endif
++
+ libpankmod_lib_files = files(libpankmod_lib_code)
+ 
+ libpankmod_lib = static_library(
+--- a/src/panfrost/lib/kmod/panfrost_kmod.c
++++ b/src/panfrost/lib/kmod/panfrost_kmod.c
+@@ -494,7 +494,13 @@
+ 
+         p_atomic_inc(&bo->refcnt);
+     } else {
++#ifdef __APPLE__
++        /* (what comes in here is an IOSurface, and the "file descriptor" its ID: src/redwood-drm) */
++        struct redwood_drm_surface surface = { .surface = (uint32_t)fd };
++        size_t size = redwood_drm_surface(dev->fd, &surface) ? 0 : surface.size;
++#else
+         size_t size = lseek(fd, 0, SEEK_END);
++#endif
+         if (size == 0 || size == (size_t)-1) {
+             mesa_loge("invalid dmabuf size");
+             goto err_close_handle;
+@@ -555,7 +561,15 @@
+    if (mmap_offset < 0)
+       return MAP_FAILED;
+ 
++#ifdef __APPLE__
++   /* no mmap() on a device here: the kernel's driver maps the buffer, all of it (src/redwood-drm) */
++   (void)prot;
++   (void)flags;
++   (void)host_addr;
++   return redwood_drm_map(bo->dev->fd, bo->handle, bo->size);
++#else
+    return os_mmap(host_addr, bo->size, prot, flags, bo->dev->fd, mmap_offset);
++#endif
+ }
+ 
+ static bool
+--- a/src/panfrost/lib/kmod/pan_kmod.c
++++ b/src/panfrost/lib/kmod/pan_kmod.c
+@@ -20,7 +20,9 @@
+ extern const struct pan_kmod_ops panfrost_virtio_gpu_ops;
+ extern const struct pan_kmod_ops panfrost_vpipe_ops;
+ #endif /* HAVE_PANFROST_VDRM */
++#ifndef __APPLE__
+ extern const struct pan_kmod_ops kbase_kmod_ops;
++#endif
+ 
+ static const struct backend {
+    const char *name;
+@@ -75,7 +77,7 @@
+ 
+ /* Whether fd is a kbase node: what /proc/self/fd says it is, /dev/mali0 on every Arm Android
+  * device seen so far. */
+-static bool
++static UNUSED bool
+ pan_kmod_fd_is_kbase(int fd)
+ {
+    char link[64], target[64];
+@@ -100,11 +102,13 @@
+    /* kbase (ARM's own kernel driver, /dev/mali*) is not DRM. It is recognised by its node and
+     * never handed to the DRM backends: drmGetVersion() on a kbase fd that already carries a
+     * context returns a name that is not a string, and the DRM backends strcmp() it. */
++#ifndef __APPLE__   /* (Darwin: no kbase, kbase_kmod_none.c) */
+    if (pan_kmod_fd_is_kbase(fd)) {
+       if (pan_kmod_backend_is_enabled(selected_backends, "kbase"))
+          dev = kbase_kmod_ops.dev_create(fd, flags, allocator);
+       return dev;
+    }
++#endif
+ 
+    for (int i = 0; i < ARRAY_SIZE(backends); i++) {
+       if (pan_kmod_backend_is_enabled(selected_backends, backends[i].name))
+--- a/src/panfrost/lib/meson.build
++++ b/src/panfrost/lib/meson.build
+@@ -22,7 +22,7 @@
+ 
+ libpanfrost_per_arch = []
+ 
+-foreach ver : ['4', '5', '6', '7', '9', '10', '11', '12', '13', '14']
++foreach ver : host_machine.system() == 'darwin' ? ['9'] : ['4', '5', '6', '7', '9', '10', '11', '12', '13', '14']
+   libpanfrost_per_arch += static_library(
+     'pan-arch-v' + ver,
+     [
+--- a/src/panfrost/lib/pan_mod.h
++++ b/src/panfrost/lib/pan_mod.h
+@@ -111,6 +111,14 @@
+ const struct pan_mod_handler *pan_mod_get_handler_v13(uint64_t modifier);
+ const struct pan_mod_handler *pan_mod_get_handler_v14(uint64_t modifier);
+ 
++#ifdef __APPLE__
++/* Darwin (redwood): Valhall v9 only is built (src/panfrost/lib/meson.build) */
++static inline const struct pan_mod_handler *
++pan_mod_get_handler(unsigned arch, uint64_t modifier)
++{
++   return arch == 9 ? pan_mod_get_handler_v9(modifier) : NULL;
++}
++#else
+ static inline const struct pan_mod_handler *
+ pan_mod_get_handler(unsigned arch, uint64_t modifier)
+ {
+@@ -139,6 +147,7 @@
+       UNREACHABLE("Unsupported arch");
+    }
+ }
++#endif /* __APPLE__ */
+ #endif
+ 
+ #ifdef __cplusplus
+--- a/src/panfrost/libpan/meson.build
++++ b/src/panfrost/libpan/meson.build
+@@ -12,7 +12,7 @@
+ 
+ idep_libpan_per_arch = {}
+ 
+-foreach ver : ['6', '7', '9', '10', '11', '12', '13', '14']
++foreach ver : host_machine.system() == 'darwin' ? ['9'] : ['6', '7', '9', '10', '11', '12', '13', '14']
+   libpan_spv = custom_target(
+     input : libpan_shader_files,
+     output : 'libpan_v' + ver + '.spv',
+--- a/src/panfrost/vulkan/meson.build
++++ b/src/panfrost/vulkan/meson.build
+@@ -169,7 +169,12 @@
+   sha1_h,
+ ]
+ 
+-foreach arch : [6, 7, 9, 10, 11, 12, 13, 14]
++# Darwin (redwood): Valhall v9 only, the Mali-G57's (panvk_macros.h: PANVK_ONLY_V9)
++panvk_archs = host_machine.system() == 'darwin' ? [9] : [6, 7, 9, 10, 11, 12, 13, 14]
++if host_machine.system() == 'darwin'
++  panvk_flags += '-DPANVK_ONLY_V9'
++endif
++foreach arch : panvk_archs
+   per_arch_files = common_per_arch_files
+   inc_panvk_per_arch = []
+ 
+@@ -232,6 +237,13 @@
+   libpanvk_files += files('panvk_android.c')
+ endif
+ 
++# Darwin (redwood): the entry points the driver does not have are weak references that are to come to nothing; Mach-O's
++# linker takes them only with dynamic lookup (as Mesa's KosmicKrisp is linked on macOS)
++panvk_link_args = [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections, ld_args_build_id]
++if host_machine.system() == 'darwin'
++  panvk_link_args += ['-Wl,-undefined,dynamic_lookup']
++endif
++
+ libvulkan_panfrost = shared_library(
+   'vulkan_panfrost',
+   [libpanvk_files, panvk_entrypoints, panvk_tracepoints, panvk_drirc],
+@@ -266,7 +278,7 @@
+     idep_libpoly,
+   ],
+   c_args : [no_override_init_args, panvk_flags, soong_compat_c_args],
+-  link_args : [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections, ld_args_build_id],
++  link_args : panvk_link_args,
+   link_depends: vulkan_icd_link_depends,
+   gnu_symbol_visibility : 'hidden',
+   install : true,
+--- a/src/panfrost/vulkan/panvk_macros.h
++++ b/src/panfrost/vulkan/panvk_macros.h
+@@ -43,6 +43,23 @@
+ 
+ #define panvk_arch_name(name, version) panvk_##version##_##name
+ 
++#ifdef PANVK_ONLY_V9
++/* Darwin (redwood): only Valhall v9 is built -- the Mali-G57 of the phone this runs on */
++#define panvk_arch_dispatch(arch, name, ...)                                   \
++   do {                                                                        \
++      if ((arch) == 9)                                                         \
++         panvk_arch_name(name, v9)(__VA_ARGS__);                               \
++      else                                                                     \
++         UNREACHABLE("Unsupported architecture");                              \
++   } while (0)
++#define panvk_arch_dispatch_ret(arch, name, ret, ...)                          \
++   do {                                                                        \
++      if ((arch) == 9)                                                         \
++         ret = panvk_arch_name(name, v9)(__VA_ARGS__);                         \
++      else                                                                     \
++         UNREACHABLE("Unsupported architecture");                              \
++   } while (0)
++#else
+ #define panvk_arch_dispatch(arch, name, ...)                                   \
+    do {                                                                        \
+       switch (arch) {                                                          \
+@@ -106,6 +123,7 @@
+          UNREACHABLE("Unsupported architecture");                              \
+       }                                                                        \
+    } while (0)
++#endif /* PANVK_ONLY_V9 */
+ 
+ #ifdef PAN_ARCH
+ #if PAN_ARCH == 6
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -93,7 +93,12 @@
+     * the node itself. */
+    const char *path =
+       drm_device ? drm_device->nodes[DRM_NODE_RENDER] : PANVK_KBASE_PATH;
++#ifdef __APPLE__
++   /* Darwin (redwood): no device node; the stand-in for libdrm opens the kernel's RedwoodMali (src/redwood-drm) */
++   int fd = drmOpenWithType("panfrost", NULL, DRM_NODE_RENDER);
++#else
+    int fd = open(path, O_RDWR | O_CLOEXEC);
++#endif
+    if (fd < 0) {
+       return panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
+                           "failed to open device '%s'", path);
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -266,7 +266,12 @@
+    }
+ 
+    unsigned build_id_len = build_id_length(note);
++#if DETECT_OS_APPLE
++   /* Darwin (redwood): the build-id is Mach-O's LC_UUID, 16 bytes, not a SHA1; copy_build_id_to_sha1() pads it */
++   if (build_id_len < 16) {
++#else
+    if (build_id_len < BUILD_ID_EXPECTED_HASH_LENGTH) {
++#endif
+       return panvk_errorf(NULL, VK_ERROR_INITIALIZATION_FAILED,
+                           "build-id too short.  It needs to be a SHA");
+    }
+--- a/src/vulkan/runtime/vk_image.c
++++ b/src/vulkan/runtime/vk_image.c
+@@ -23,7 +23,7 @@
+ 
+ #include "vk_image.h"
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE /* (Darwin, redwood: PanVK and its DRM modifiers) */
+ #include <drm-uapi/drm_fourcc.h>
+ #endif
+ 
+@@ -111,7 +111,7 @@
+       vk_find_struct_const(pCreateInfo->pNext, WSI_IMAGE_CREATE_INFO_MESA);
+    image->wsi_legacy_scanout = wsi_info && wsi_info->scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE /* (Darwin, redwood: PanVK and its DRM modifiers) */
+    image->drm_format_mod = ((1ULL << 56) - 1) /* DRM_FORMAT_MOD_INVALID */;
+ #endif
+ 
+@@ -201,7 +201,7 @@
+    vk_object_free(device, alloc, image);
+ }
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE /* (Darwin, redwood: PanVK and its DRM modifiers) */
+ VKAPI_ATTR VkResult VKAPI_CALL
+ vk_common_GetImageDrmFormatModifierPropertiesEXT(UNUSED VkDevice device,
+                                                  VkImage _image,
+--- a/src/vulkan/runtime/vk_image.h
++++ b/src/vulkan/runtime/vk_image.h
+@@ -80,7 +80,7 @@
+    /* wsi_image_create_info::scanout */
+    bool wsi_legacy_scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE /* (Darwin, redwood: PanVK and its DRM modifiers) */
+    /* VK_EXT_drm_format_modifier
+     *
+     * Initialized by vk_image_create/init() to DRM_FORMAT_MOD_INVALID.  It's
+--- a/src/util/cache_ops_aarch64.c
++++ b/src/util/cache_ops_aarch64.c
+@@ -26,6 +26,24 @@
+ #include "util/macros.h"
+ #include "util/u_atomic.h"
+ 
++#ifdef __APPLE__
++#include <sys/sysctl.h>
++
++/* Darwin (redwood): XNU does not let EL0 read CTR_EL0 (SCTLR_EL1.UCT is clear: SIGILL), it says the cache line's size
++ * instead. What CTR_EL0 would hold for it: the smallest data and instruction lines and the write-back granule, as
++ * log2 of words. (DC CVAC and CIVAC are allowed: SCTLR_EL1.UCI is set.) */
++static uint32_t
++get_ctr_el0(void)
++{
++   uint64_t line = 0;
++   size_t length = sizeof(line);
++
++   if (sysctlbyname("hw.cachelinesize", &line, &length, NULL, 0) != 0 || line < 16 || (line & (line - 1)) != 0)
++      line = 64;
++   uint32_t words_log2 = (uint32_t)__builtin_ctzll(line / 4);
++   return (words_log2 << 24) | (words_log2 << 16) | words_log2;
++}
++#else
+ static uint32_t
+ get_ctr_el0(void)
+ {
+@@ -33,6 +51,7 @@
+    __asm("mrs\t%x0, ctr_el0" : "=r"(ctr_el0));
+    return ctr_el0;
+ }
++#endif
+ 
+ static uint32_t
+ get_ctr_cwg(void)
