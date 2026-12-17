@@ -909,6 +909,8 @@ walk_tables(uint64_t gpu, uint64_t walk[3])
  * fault or 0xff for no answer within a second -- and then the GPU is reset, so the next one finds
  * it working.
  */
+static uint32_t mali_trace, mali_trace_fragment;
+
 uint32_t
 redwood_mali_submit(uint64_t chain, bool fragment)
 {
@@ -958,6 +960,26 @@ redwood_mali_submit(uint64_t chain, bool fragment)
 		wr(mali, MMU_INT_CLEAR, 0xffffffffu);
 	}
 	wr(mali, JOB_INT_CLEAR, (1u << slot) | (1u << (slot + 16)));
+	/*
+	 * Boot-arg mali_trace=N: the first N job chains after it (slot 1 ones first: the window server's fragment jobs
+	 * would take them all), each with its status and the first job's header as the GPU left it in memory -- read
+	 * through the GPU's own tables. A header with exception status 1 ran; 0 never did.
+	 */
+	if (mali_trace > 0 && (slot == 1 || mali_trace_fragment)) {
+		uint64_t walk[3];
+
+		mali_trace--;
+		walk_tables(chain, walk);
+		if (walk[2] & 1) {
+			const uint32_t *h = (const uint32_t *)phystokv((walk[2] & PTE_ADDRESS) + (chain & 0xfff));
+
+			printf("mali: trace slot %u chain %#llx status %#x: header %08x %08x %08x %08x %08x %08x %08x %08x\n", slot,
+			    chain, status, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+		} else {
+			printf("mali: trace slot %u chain %#llx status %#x: not in the GPU's tables (%#llx %#llx %#llx)\n", slot,
+			    chain, status, walk[0], walk[1], walk[2]);
+		}
+	}
 	lck_mtx_unlock(&mali_lock);
 	lck_mtx_unlock(&mali_job_lock);
 	return status;
@@ -1158,6 +1180,8 @@ redwood_mali_init(void)
 	thread_t thread;
 
 	(void)PE_parse_boot_argn("mali_fastmap", &mali_fastmap, sizeof(mali_fastmap));
+	(void)PE_parse_boot_argn("mali_trace", &mali_trace, sizeof(mali_trace));
+	(void)PE_parse_boot_argn("mali_trace_fs", &mali_trace_fragment, sizeof(mali_trace_fragment));
 	(void)PE_parse_boot_argn("mali_trace", &mali_trace, sizeof(mali_trace));
 	if (!PE_parse_boot_argn("mali", &on, sizeof(on)) || on == 0) {
 		return;

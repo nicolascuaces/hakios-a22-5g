@@ -122,6 +122,12 @@ struct drm_panfrost_submit {
 	uint64_t bo_handles;
 	uint32_t bo_handle_count;
 	uint32_t requirements;
+	/*
+	 * Linux 6.17's panfrost (Mesa 27's PanVK sends them): a job manager context -- 0, the default one, is all there is
+	 * here -- and padding. An older Mesa's request is 40 bytes and stops before them (they read as zero).
+	 */
+	uint32_t jm_ctx_handle;
+	uint32_t pad;
 };
 #define PANFROST_JD_REQ_FS      (1u << 0)
 
