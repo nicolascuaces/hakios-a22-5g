@@ -120,6 +120,8 @@ int drmSyncobjQuery2(int fd, uint32_t *handles, uint64_t *points, uint32_t count
 
 /* Not libdrm's: a buffer's memory in this process, in place of mmap() on the device (freedreno_bo.c is patched to call these). */
 void *redwood_drm_map(int fd, uint32_t handle, uint64_t size);
+/* Not libdrm's: munmap() that leaves a buffer's mapping (redwood_drm_map's, kept until GEM_CLOSE) alone. */
+int redwood_drm_munmap(void *address, size_t size);
 void redwood_drm_unmap(int fd, uint32_t handle, void *address);
 
 /*

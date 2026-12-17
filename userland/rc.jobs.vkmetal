@@ -1,0 +1,9 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist).
+# Metal over Vulkan on the Mali (VKMETAL=1, boot-arg metal=1): the runtime's self-test, then RedwoodVkMetal named on
+# IOAcceleratorES -- only for vkmetal_test, by /redwood/etc/vkmetal.clients -- and a Metal compute and draw through
+# Metal.framework; the "vkmetal_test:" lines are kept in the kernel's log.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/vkmetal_test selftest
+/redwood/bin/tolog /redwood/bin/metal_props on ../../../redwood/lib/RedwoodVkMetal RedwoodVkMetalDevice
+/redwood/bin/vkmetal_test metal
+/redwood/bin/cputop 10 8

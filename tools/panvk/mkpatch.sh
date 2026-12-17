@@ -20,7 +20,8 @@ src/panfrost/vulkan/panvk_physical_device.c
 src/panfrost/vulkan/panvk_instance.c
 src/vulkan/runtime/vk_image.c
 src/vulkan/runtime/vk_image.h
-src/util/cache_ops_aarch64.c"
+src/util/cache_ops_aarch64.c
+src/util/os_mman.h"
 out=$(mktemp)
 for f in $FILES; do
 	a=fork/$f

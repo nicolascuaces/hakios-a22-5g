@@ -303,6 +303,21 @@
        return panvk_errorf(NULL, VK_ERROR_INITIALIZATION_FAILED,
                            "build-id too short.  It needs to be a SHA");
     }
+@@ -372,3 +377,14 @@
+ {
+    return panvk_GetInstanceProcAddr(instance, pName);
+ }
++
++#ifdef __APPLE__
++/* Darwin, redwood: there is no Vulkan loader on iOS, and what loads this driver as a library of its own (the
++ * metal2vulkan runtime, tools/mk-metal2vk.sh) looks for the loader's entry point by its loader name. */
++PUBLIC
++VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL
++vkGetInstanceProcAddr(VkInstance instance, const char *pName)
++{
++   return panvk_GetInstanceProcAddr(instance, pName);
++}
++#endif
 --- a/src/vulkan/runtime/vk_image.c
 +++ b/src/vulkan/runtime/vk_image.c
 @@ -23,7 +23,7 @@
@@ -378,3 +393,20 @@
  
  static uint32_t
  get_ctr_cwg(void)
+--- a/src/util/os_mman.h
++++ b/src/util/os_mman.h
+@@ -73,7 +73,14 @@
+                  LARGE_OFF_T % 2147483647 == 1, "");
+ #undef LARGE_OFF_T
+ 
++#ifdef __APPLE__
++   /* Darwin, redwood: a buffer's mapping is the libdrm stand-in's, kept until the buffer is closed; it decides
++    * what is really unmapped (src/redwood-drm, redwood_drm_munmap) */
++   extern int redwood_drm_munmap(void *address, size_t size);
++   return redwood_drm_munmap(addr, length);
++#else
+    return munmap(addr, length);
++#endif
+ }
+ #endif
+ 

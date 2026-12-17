@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/mman.h>
 
 #include <IOKit/IOKitLib.h>
 
@@ -585,6 +586,26 @@ redwood_drm_map_new(uint32_t handle, uint64_t size)
 		}
 	}
 	return (void *)(uintptr_t)address;
+}
+
+/*
+ * munmap() for a driver that unmaps its buffers itself (PanVK's os_munmap, through src/util/os_mman.h on Darwin): a
+ * buffer's mapping is this file's, kept until its handle is given back (maps_forget, at GEM_CLOSE), so it is left as
+ * it is -- unmapped here, the next map of the buffer would hand out pages malloc may have taken since, and GEM_CLOSE
+ * would unmap them again, under whatever then holds them. Any other range is the program's own, and munmap()'s.
+ */
+int
+redwood_drm_munmap(void *address, size_t size)
+{
+	pthread_mutex_lock(&maps_lock);
+	for (uint32_t i = 0; i < MAPS; i++) {
+		if (maps[i].address == address) {
+			pthread_mutex_unlock(&maps_lock);
+			return 0;
+		}
+	}
+	pthread_mutex_unlock(&maps_lock);
+	return munmap(address, size);
 }
 
 void

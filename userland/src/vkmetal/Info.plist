@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.redwood.vkmetal</string>
+	<key>CFBundleName</key>
+	<string>RedwoodVkMetal</string>
+	<key>CFBundleExecutable</key>
+	<string>RedwoodVkMetal</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>iPhoneOS</string>
+	</array>
+	<!-- (as in metal_plugin.plist: the class Metal falls back to when -[NSBundle classNamed:] answers nil) -->
+	<key>NSPrincipalClass</key>
+	<string>RedwoodVkMetalDevice</string>
+</dict>
+</plist>
