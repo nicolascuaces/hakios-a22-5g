@@ -93,6 +93,8 @@ typedef unsigned char GLubyte;
 #define GL_READ_FRAMEBUFFER             0x8ca8
 #define GL_DRAW_FRAMEBUFFER             0x8ca9
 #define GL_FRAMEBUFFER_BINDING          0x8ca6
+#define GL_VIEWPORT                     0x0ba2
+#define GL_SCISSOR_BOX                  0x0c10
 #define GL_READ_FRAMEBUFFER_BINDING     0x8caa
 #define GL_RENDERBUFFER                 0x8d41
 #define GL_RENDERBUFFER_BINDING         0x8ca7
@@ -106,6 +108,8 @@ extern const GLubyte *glGetString(GLenum);
 extern GLenum glGetError(void);
 extern void glGetIntegerv(GLenum, GLint *);
 extern void glBindFramebuffer(GLenum, GLuint);
+extern void glViewport(GLint, GLint, GLsizei, GLsizei);
+extern void glScissor(GLint, GLint, GLsizei, GLsizei);
 extern void glBindRenderbuffer(GLenum, GLuint);
 extern void glGenFramebuffers(GLsizei, GLuint *);
 extern void glDeleteFramebuffers(GLsizei, const GLuint *);
@@ -391,6 +395,8 @@ drawable_free(struct drawable *d)
 	memset(d, 0, sizeof(*d));
 }
 
+static void apply_view(void);
+
 static IOSurfaceRef
 surface_new(GLsizei width, GLsizei height)
 {
@@ -555,6 +561,10 @@ my_renderbufferStorage(id self, SEL selector, GLenum target, id layer)
 	}
 	say(1, "renderbuffer %u is a layer of %dx%d pixels (%gx%g points x %g)\n", d->renderbuffer, d->width, d->height,
 	    bounds.width, bounds.height, scale);
+	/* appgl_div: a viewport the game set before this drawable was a layer's (its menu) is divided from now on */
+	if (divisor > 1) {
+		apply_view();
+	}
 	if (!copy_only) {
 		zero_setup(d);
 	}
@@ -1052,6 +1062,108 @@ my_glDrawArrays(GLenum mode, GLint first, GLsizei count)
 	glDrawArrays_mesa(mode, first, count);
 }
 
+/*
+ * appgl_div=N: the drawable has 1/N of the layer's pixels, but the game still sets its viewport and scissor box for
+ * the whole screen (Geometry Dash: 2436x1125 on a 1218x563 drawable, a quarter of the picture shown). The game's
+ * values are kept as it gave them, given to Mesa divided while a framebuffer drawing into a layer is bound and as
+ * they are on any other (a texture of the game's own), and handed back undivided by glGetIntegerv.
+ */
+static GLint app_viewport[4], app_scissor[4];
+static int app_viewport_set, app_scissor_set;
+
+/* is the bound framebuffer one that draws into a layer (a drawable's renderbuffer, or its zero-copy textures)? */
+static int
+bound_is_screen(void)
+{
+	struct context *c = current;
+	GLint fb = 0;
+
+	if (c == NULL) {
+		return 0;
+	}
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+	if (fb == 0) {
+		return 0;
+	}
+	for (unsigned i = 0; i < 4; i++) {
+		struct drawable *d = &c->drawables[i];
+
+		if (d->renderbuffer == 0) {
+			continue;
+		}
+		if ((GLuint)fb == d->framebuffer || (GLuint)fb == d->attached) {
+			return 1;
+		}
+		for (unsigned k = 0; k < 16; k++) {
+			if (attachments[k].framebuffer == (GLuint)fb && attachments[k].renderbuffer == d->renderbuffer) {
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+static void
+apply_view(void)
+{
+	int n = divisor > 1 && bound_is_screen() ? divisor : 1;
+
+	if (app_viewport_set) {
+		glViewport(app_viewport[0] / n, app_viewport[1] / n, app_viewport[2] / n, app_viewport[3] / n);
+	}
+	if (app_scissor_set) {
+		glScissor(app_scissor[0] / n, app_scissor[1] / n, app_scissor[2] / n, app_scissor[3] / n);
+	}
+}
+
+static void
+my_glViewport(GLint x, GLint y, GLsizei width, GLsizei height)
+{
+	app_viewport[0] = x, app_viewport[1] = y, app_viewport[2] = width, app_viewport[3] = height;
+	app_viewport_set = 1;
+	{
+		static unsigned said;
+		GLint fb = 0;
+
+		if (said++ < 8) {
+			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+			say(1, "gl glViewport(%d, %d, %d, %d) on framebuffer %d: %s\n", x, y, width, height, fb,
+			    divisor > 1 && bound_is_screen() ? "a layer's, divided" : "as it is");
+		}
+	}
+	if (divisor > 1) {
+		apply_view();
+	} else {
+		glViewport(x, y, width, height);
+	}
+}
+
+static void
+my_glScissor(GLint x, GLint y, GLsizei width, GLsizei height)
+{
+	app_scissor[0] = x, app_scissor[1] = y, app_scissor[2] = width, app_scissor[3] = height;
+	app_scissor_set = 1;
+	if (divisor > 1) {
+		apply_view();
+	} else {
+		glScissor(x, y, width, height);
+	}
+}
+
+static void
+my_glGetIntegerv(GLenum pname, GLint *data)
+{
+	if (divisor > 1 && pname == GL_VIEWPORT && app_viewport_set) {
+		memcpy(data, app_viewport, sizeof(app_viewport));
+		return;
+	}
+	if (divisor > 1 && pname == GL_SCISSOR_BOX && app_scissor_set) {
+		memcpy(data, app_scissor, sizeof(app_scissor));
+		return;
+	}
+	glGetIntegerv(pname, data);
+}
+
 static void
 my_glBindFramebuffer(GLenum target, GLuint framebuffer)
 {
@@ -1061,6 +1173,9 @@ my_glBindFramebuffer(GLenum target, GLuint framebuffer)
 	glBindFramebuffer(target, framebuffer);
 	if (said++ < 12) {
 		say(1, "gl glBindFramebuffer(0x%x, %u): error 0x%x\n", target, framebuffer, glGetError());
+	}
+	if (divisor > 1 && target != GL_READ_FRAMEBUFFER) {
+		apply_view();
 	}
 }
 
@@ -1148,6 +1263,15 @@ replacement(const char *name)
 	}
 	if (strcmp(name, "glBindFramebuffer") == 0) {
 		return (void *)my_glBindFramebuffer;
+	}
+	if (strcmp(name, "glViewport") == 0) {
+		return (void *)my_glViewport;
+	}
+	if (strcmp(name, "glScissor") == 0) {
+		return (void *)my_glScissor;
+	}
+	if (strcmp(name, "glGetIntegerv") == 0) {
+		return (void *)my_glGetIntegerv;
 	}
 	if (strcmp(name, "glMapBufferOES") == 0) {
 		return (void *)my_glMapBufferOES;
