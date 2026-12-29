@@ -50,7 +50,7 @@
 #define XNU_MEM_SIZE        0xbe000000ULL
 #else
 /*
- * A22 dram5: 0x4a000000..0x13dffffff, with 17 holes: what Android's /proc/iomem does not call "System RAM", rounded
+ * A22 dram5: 0x4a000000..0x13dffffff, with 16 holes: what Android's /proc/iomem does not call "System RAM", rounded
  * out to whole MB, and what the loader keeps for itself -- ramoops (0x48090000), LK's framebuffer that the panel
  * still scans (0x7c9b0000, LK_FB_SIZE), the run marker and XNU's panic log (0x80000000, 0x80100000). Below
  * 0x4a000000 stay the loader, LK's copy of the boot image (Android's kernel, for the way back), ramoops and the

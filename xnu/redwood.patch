@@ -2345,7 +2345,7 @@ index d89b0f19cff7..1100fa0c1b57 100644
  SECURITY_READ_ONLY_LATE(pmap_paddr_t)    avail_end;
  SECURITY_READ_ONLY_LATE(pmap_paddr_t)    real_avail_end;
 +/* A22 dram2: a hole inside [gPhysBase, real_avail_end) that is not ours (modem); 0, 0 = none */
-+#define RAM_HOLES_MAX 32        /* A22 dram5: 17 holes */
++#define RAM_HOLES_MAX 32        /* A22 dram5: 16 holes */
 +pmap_paddr_t ram_hole_s[RAM_HOLES_MAX], ram_hole_e[RAM_HOLES_MAX];       /* sorted, [start, end) */
 +unsigned ram_hole_n;
 +
