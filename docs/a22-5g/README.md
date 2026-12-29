@@ -14,8 +14,9 @@ patch scripts and build helpers), not a full tree.
 ## What works
 
 - Boot chain: `mtkloader` runs in front of the Android kernel in the boot partition and starts XNU.
-- Memory: 2370 MB for iOS from `0x80000000`, with the firmware and modem holes left out (`tools/a22-dram4.py`;
-  back out with `-DA22_DRAM3_ONLY`, `-DA22_DRAM2_ONLY` or `-DA22_ONE_BANK`).
+- Memory: ~3500 MB for iOS from `0x4a000000` (dram5), with 16 holes for the firmware, the modem and CONNSYS (Wi-Fi)
+  left out (see the comment above `XNU_PHYS_BASE` in `mtkloader/mtkloader.c`); back out with `-DA22_DRAM4_ONLY`
+  (2370 MB from `0x80000000`, `tools/a22-dram4.py`), `-DA22_DRAM3_ONLY`, `-DA22_DRAM2_ONLY` or `-DA22_ONE_BANK`.
 - CPU: 7 cores, the A76 cluster at 2203 MHz (`-DA22_BIG_MHZ=2203`).
 - Storage: eMMC with DMA; `/private/var` kept across boots with `var_store=1`. Touch: Himax HX83112F. Buttons: volume and power.
 - GPU: Mali-G57 MC2 through Mesa Panfrost (OpenGL ES), 60 fps with the standard user-space recipe below.

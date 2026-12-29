@@ -18,7 +18,7 @@ partition (`xnusys`) and is read from eMMC on demand. Nothing in the phone's pro
 |---|---|---|
 | Boot | ✅ | To the home screen. Without a PC: **hold Vol− at power-on** for iOS; **Vol+ and Vol− for 3 s** go back to Android |
 | CPU | ✅ | 7 cores; the two Cortex-A76 at **2203 MHz** (Android's own top step), the A55s at 1811 MHz |
-| Memory | ✅ | **2370 MB** for iOS (was 992 MB): one span from `0x80000000` with the firmware and modem holes left out |
+| Memory | ✅ | **~3500 MB** for iOS (was 992 MB): one span from `0x4a000000` with the firmware, modem and Wi-Fi holes left out; ~2.7 GB free after boot |
 | Storage | ✅ | eMMC by DMA (~83 MB/s). `/private/var` can be kept across boots in the tail of `xnusys` (`var_store=1`) |
 | Display | ✅ | 1080×2400 at 3× scale, 60 Hz. **Power key turns the backlight off and on** (`a22bl=1`) |
 | Touch & buttons | ✅ | Himax HX83112F multitouch; power and volume keys |
@@ -59,8 +59,8 @@ DROP_JOBS="com.apple.chronod" WIFID=1 DRIVERS=softpipe,panfrost GL=1 RC_JOBS=rc.
 ```
 
 The loader is built with `-DA22_BIG_MHZ=2203 -fno-stack-protector` (arguments after `tools/xnu-cycle-a22.sh` or
-`tools/hakios-install-a22.sh`). Less memory for iOS, to back out: `-DA22_DRAM3_ONLY` (1910 MB), `-DA22_DRAM2_ONLY`
-(1504 MB) or `-DA22_ONE_BANK` (992 MB).
+`tools/hakios-install-a22.sh`). Less memory for iOS, to back out: `-DA22_DRAM4_ONLY` (2370 MB), `-DA22_DRAM3_ONLY`
+(1910 MB), `-DA22_DRAM2_ONLY` (1504 MB) or `-DA22_ONE_BANK` (992 MB).
 
 ## Building
 
