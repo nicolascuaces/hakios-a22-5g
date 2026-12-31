@@ -38,6 +38,7 @@ bool redwood_mali_ready(void);
 bool redwood_mali_parameter(uint32_t which, uint64_t * value);
 uint64_t redwood_mali_address(uint64_t size);
 bool redwood_mali_map(uint64_t gpu, uint64_t phys);
+void redwood_mali_scrub(uint64_t phys, uint64_t length);
 void redwood_mali_mapped(void);
 void redwood_mali_unmap(uint64_t gpu, uint64_t size);
 void redwood_mali_tag(uint64_t address, uint32_t kind, uint32_t width, uint32_t height, uint32_t row_bytes,
@@ -266,14 +267,20 @@ RedwoodMaliUserClient::buffer(uint32_t handle)
 	return &fBuffers[handle - 1];
 }
 
-/* With the lock held. No job can still be using it: every job has finished before its call returned. */
-void
-RedwoodMaliUserClient::freeBuffer(struct mali_buffer * b)
+/*
+ * Buffers given back while a job that names them is still queued or running. Their pages stay in the GPU's tables
+ * and their memory (an IOSurface's too) stays held until that job is done, as Linux's panfrost keeps a job's buffers
+ * referenced until it finishes. Before, freeBuffer waited up to 2 s for the job with gMaliLock held -- every client
+ * of the GPU stopped meanwhile -- and then took the pages away from under the job all the same. With gMaliLock held.
+ */
+#define MALI_LATE 256
+static struct mali_buffer gMaliLate[MALI_LATE];
+static uint32_t gMaliLateCount, gMaliLateTotal;
+
+/* the pages out of the GPU's tables, the memory (and surface) let go. With gMaliLock held. */
+static void
+releaseBuffer(struct mali_buffer * b)
 {
-	/* not while a job queued or running may still use it (jobs are run in a queue now) */
-	if (b->last_seq != 0) {
-		(void)redwood_mali_wait(b->last_seq, 2ull * NSEC_PER_SEC);
-	}
 	redwood_mali_unmap(b->address, b->size);
 	if (b->surface == NULL) {
 		gMaliOwnBytes -= b->size;
@@ -284,6 +291,41 @@ RedwoodMaliUserClient::freeBuffer(struct mali_buffer * b)
 		MiniIOSurfaceDrop(b->surface);
 	}
 	bzero(b, sizeof(*b));
+}
+
+/* the late ones whose job is done now. With gMaliLock held. */
+static void
+reapLate(void)
+{
+	for (uint32_t i = 0; i < gMaliLateCount;) {
+		if (redwood_mali_wait(gMaliLate[i].last_seq, 0)) {
+			releaseBuffer(&gMaliLate[i]);
+			gMaliLate[i] = gMaliLate[--gMaliLateCount];
+			bzero(&gMaliLate[gMaliLateCount], sizeof(gMaliLate[0]));
+		} else {
+			i++;
+		}
+	}
+}
+
+/* With the lock held. Let go now, or once the last job that names it is done (gMaliLate). */
+void
+RedwoodMaliUserClient::freeBuffer(struct mali_buffer * b)
+{
+	reapLate();
+	if (b->last_seq != 0 && !redwood_mali_wait(b->last_seq, 0)) {
+		if (gMaliLateCount < MALI_LATE) {
+			if (gMaliLateTotal++ < 8) {
+				redwood_keep("RedwoodMali: buffer at %#llx (%llu bytes%s) given back under job %llu: let go when it is done",
+				    b->address, b->size, b->surface != NULL ? ", a surface" : "", b->last_seq);
+			}
+			gMaliLate[gMaliLateCount++] = *b;
+			bzero(b, sizeof(*b));
+			return;
+		}
+		(void)redwood_mali_wait(b->last_seq, 2ull * NSEC_PER_SEC);    /* all 256 taken: the old way */
+	}
+	releaseBuffer(b);
 }
 
 /*
@@ -352,6 +394,20 @@ RedwoodMaliUserClient::createBO(struct drm_panfrost_create_bo * request)
 	if (memory == NULL) {
 		IOLog("RedwoodMali: no memory for a buffer of %llu bytes\n", size);
 		return kIOReturnNoMemory;
+	}
+	/* zeroes in DRAM before the program or the GPU sees it (redwood_mali_scrub) */
+	for (uint64_t at = 0; at < size;) {
+		IOByteCount length = 0;
+		addr64_t phys = memory->getPhysicalSegment(at, &length, kIOMemoryMapperNone);
+
+		if (phys == 0 || length == 0) {
+			break;
+		}
+		if (length > size - at) {
+			length = size - at;
+		}
+		redwood_mali_scrub(phys, length);
+		at += length;
 	}
 	b = newBuffer(memory, 0, size, &request->handle);
 	if (b == NULL) {
@@ -531,6 +587,9 @@ RedwoodMaliUserClient::externalMethod(uint32_t selector, IOExternalMethodArgumen
 		return ret;
 	}
 	IOLockLock(gMaliLock);
+	if (gMaliLateCount != 0) {
+		reapLate();
+	}
 	if (fRequests++ < 32) {                 /* the first ones a client makes, for following it from the log */
 		IOLog("RedwoodMali: request %#x, %zu bytes\n", selector, size);
 	}

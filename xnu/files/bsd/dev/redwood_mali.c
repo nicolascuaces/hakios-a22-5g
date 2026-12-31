@@ -641,14 +641,33 @@ wait_job(uint32_t at, uint32_t mask, uint32_t want, uint32_t ms)
 #define AS_COMMAND_FLUSH_PT 4
 #define JS0                 0x1800      /* fragment jobs; everything else goes to slot 1 */
 #define GPU_ADDRESS_FIRST   0x01000000ull
-#define GPU_ADDRESS_END     (1ull << 35)
+/*
+ * The low 4 GB only, as Linux's panfrost (addresses from 32 MB to 4 GB): Mesa keeps only the low 32 bits of a blend
+ * shader's address in the blend descriptor, and the GPU takes the high ones from the fragment shader's
+ * (pan_cmdstream.c: "needs to be at the same top 32 bit as the fragment shader"). With 32 GB, the window server
+ * importing a 2436x1125 surface every frame took the addresses past 4 GB in seconds; a blend shader made later
+ * landed above 4 GB while the fragment shaders were below, and the GPU jumped to the low half of its address: an
+ * EXECUTE translation fault on every frame, and the game stopped.
+ */
+#define GPU_ADDRESS_END     (1ull << 32)
 
 static uint64_t next_address = GPU_ADDRESS_FIRST;
 
 /*
+ * Which 64 KB of the 4 GB are taken, a bit each (8 KB of bits). Addresses are handed out in order
+ * while they last -- a fault then most likely names one buffer -- and after the end, from the start
+ * again where they were given back. With mali_lock held.
+ */
+#define GPU_GRANULE_SHIFT   16
+#define GPU_GRANULES        (GPU_ADDRESS_END >> GPU_GRANULE_SHIFT)
+static uint64_t mali_va_used[GPU_GRANULES / 64];
+static uint32_t mali_va_wraps;
+
+/*
  * The last buffers handed GPU addresses, and whether they have been taken out of the tables
- * since: addresses are never given twice, so a translation fault is a job writing into a
- * buffer already freed or past the end of one, and this says which. With mali_lock held.
+ * since: a translation fault is mostly a job using a buffer already freed or going past the end
+ * of one, and this says which. Addresses come round again once the 4 GB are gone through, so
+ * an old entry may name an earlier buffer at the same place. With mali_lock held.
  */
 #define MALI_RECENT 4096
 static struct {
@@ -723,6 +742,30 @@ static struct {
 	uint32_t count, slot, raw, status, mmu, fault, fault_address;
 	uint64_t chain, transtab, walk[3];      /* the tables the GPU had, and their entries for the fault's address */
 } last_failure;
+
+/*
+ * A new panfrost buffer's memory, zeroed in DRAM before the program or the GPU sees it, as Linux
+ * gives out zeroed pages: they come back from whoever had them last, another process's descriptors
+ * with its GPU addresses among them, and panfrost does not write every part of a buffer. The kernel's
+ * cached alias is cleaned too, so no stale line of it is written back over the program's writes.
+ * Boot-arg mali_scrub=0: not done.
+ */
+static int mali_scrub = -1;
+
+void
+redwood_mali_scrub(uint64_t phys, uint64_t length)
+{
+	if (mali_scrub < 0) {
+		uint32_t v = 1;
+
+		mali_scrub = PE_parse_boot_argn("mali_scrub", &v, sizeof(v)) ? (int)v : 1;
+	}
+	if (mali_scrub == 0 || phys == 0 || length == 0) {
+		return;
+	}
+	bzero((void *)phystokv(phys), (size_t)length);
+	FlushPoC_DcacheRegion(phystokv(phys), (unsigned)length);
+}
 
 bool
 redwood_mali_map(uint64_t gpu, uint64_t phys)
@@ -808,18 +851,67 @@ redwood_mali_parameter(uint32_t which, uint64_t *value)
 	}
 }
 
-/* `size` bytes of GPU addresses, never given out twice: there are 32 GB of them. 0: none left. */
+static bool
+va_free(uint64_t first, uint64_t count)
+{
+	for (uint64_t g = first; g < first + count; g++) {
+		if (mali_va_used[g / 64] & (1ull << (g % 64))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static void
+va_mark(uint64_t first, uint64_t count, bool used)
+{
+	for (uint64_t g = first; g < first + count && g < GPU_GRANULES; g++) {
+		if (used) {
+			mali_va_used[g / 64] |= 1ull << (g % 64);
+		} else {
+			mali_va_used[g / 64] &= ~(1ull << (g % 64));
+		}
+	}
+}
+
+/*
+ * `size` bytes of GPU addresses and 64 KB after them (an overrun faults); 0: none left. A buffer of
+ * 16 MB or less does not cross a 16 MB line: a shader's program counter has 24 bits, so code across
+ * a line would run on into whatever is at the start of it. (Linux's panfrost sees to that for
+ * executable buffers; which ones are is not known here, so it is done for all.)
+ */
 uint64_t
 redwood_mali_address(uint64_t size)
 {
-	uint64_t address;
+	uint64_t address = 0, count = ((size + 0xffff) >> GPU_GRANULE_SHIFT) + 1, at;
+	uint64_t span = (GPU_ADDRESS_END - GPU_ADDRESS_FIRST) >> GPU_GRANULE_SHIFT;
 
 	lck_mtx_lock(&mali_lock);
-	address = next_address;
-	if (address + size > GPU_ADDRESS_END) {
-		address = 0;
-	} else {
-		next_address += (size + 0xffff) & ~0xffffull;   /* 64 KB between buffers: an overrun faults */
+	at = next_address;
+	for (uint64_t looked = 0; looked < span + count && size != 0;) {
+		if (at + (count << GPU_GRANULE_SHIFT) > GPU_ADDRESS_END) {
+			looked += (GPU_ADDRESS_END - at) >> GPU_GRANULE_SHIFT;
+			at = GPU_ADDRESS_FIRST;
+			mali_va_wraps++;
+			continue;
+		}
+		if (size <= 0x1000000 && (at >> 24) != ((at + size - 1) >> 24)) {
+			uint64_t line = (at + 0xffffff) & ~0xffffffull;
+
+			looked += (line - at) >> GPU_GRANULE_SHIFT;
+			at = line;
+			continue;
+		}
+		if (va_free(at >> GPU_GRANULE_SHIFT, count)) {
+			address = at;
+			break;
+		}
+		at += 1ull << GPU_GRANULE_SHIFT;
+		looked++;
+	}
+	if (address != 0) {
+		va_mark(address >> GPU_GRANULE_SHIFT, count, true);
+		next_address = address + (count << GPU_GRANULE_SHIFT);
 		mali_recent[mali_recent_next % MALI_RECENT].address = address;
 		mali_recent[mali_recent_next % MALI_RECENT].size = size;
 		mali_recent[mali_recent_next % MALI_RECENT].freed = 0;
@@ -827,6 +919,9 @@ redwood_mali_address(uint64_t size)
 		mali_recent_next++;
 	}
 	lck_mtx_unlock(&mali_lock);
+	if (address == 0) {
+		printf("mali: no GPU addresses for %llu bytes (%u times round)\n", size, mali_va_wraps);
+	}
 	return address;
 }
 
@@ -834,6 +929,9 @@ void
 redwood_mali_unmap(uint64_t gpu, uint64_t size)
 {
 	lck_mtx_lock(&mali_lock);
+	if (gpu >= GPU_ADDRESS_FIRST && gpu < GPU_ADDRESS_END && (gpu & 0xffff) == 0) {
+		va_mark(gpu >> GPU_GRANULE_SHIFT, ((size + 0xffff) >> GPU_GRANULE_SHIFT) + 1, false);
+	}
 	for (int i = 0; i < MALI_RECENT; i++) {
 		if (mali_recent[i].address == gpu && mali_recent[i].size != 0) {
 			mali_recent[i].freed = 1;
@@ -1124,7 +1222,7 @@ redwood_mali_wait(uint64_t seq, uint64_t timeout_ns)
 	return done;
 }
 
-#include "redwood_mali_a22.h"   /* A22: el encendido del MT6833, boot-arg mali=2 */
+#include "redwood_mali_a22.h"   /* A22: the MT6833's power-up, boot-arg mali=2 */
 
 static void
 mali_thread(__unused void *parameter, __unused wait_result_t result)
