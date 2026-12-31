@@ -1,0 +1,14 @@
+# Commands run by the launchd job com.redwood.demo (see com.redwood.demo.plist). RC_JOBS=rc.jobs.gdlevel
+# Geometry Dash (with APPGL="GeometryJump") opened and taken into a level with nobody at the phone: the play button of
+# the menu is in the middle of the screen, the level's card a little above it. The game lies on its side, and which
+# side is up depends on how the phone is held, so the card is tried on both: the tap that misses does nothing, or is a
+# jump. What a level asks of the GPU that the menu does not (blend shaders made late) is then in the log of every run:
+# in the "appgl: frame" lines the number of draws and the colour in the middle keep changing once the level runs.
+/redwood/bin/hello_dyn started by launchd
+/redwood/bin/rwtouch wait 32 swipe 0.5 0.985 0.5 0.3 250 &
+sleep 50
+/redwood/bin/tolog /redwood/bin/battery_test launch com.robtop.geometryjump
+/redwood/bin/rwtouch wait 12 tap 0.5 0.5 wait 4 tap 0.6 0.5 wait 4 tap 0.4 0.5
+/redwood/bin/tolog /redwood/bin/hello_dyn gdlevel: taps sent
+# a jump now and then
+/redwood/bin/rwtouch wait 12 tap 0.6 0.5 wait 12 tap 0.6 0.5 wait 12 tap 0.6 0.5
