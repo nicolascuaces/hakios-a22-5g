@@ -63,8 +63,8 @@ def main():
     root = os.path.expanduser(sys.argv[1])
     do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
     here = os.path.dirname(os.path.abspath(__file__))
-    cabecera = os.path.join(here, "mtka22boot.h")
-    if not os.path.isfile(cabecera):
+    header = os.path.join(here, "mtka22boot.h")
+    if not os.path.isfile(header):
         raise SystemExit("mtka22boot.h is missing next to this script")
     updated, missing = {}, 0
     for rel, changes in CHANGES.items():
@@ -96,7 +96,7 @@ def main():
         if not os.path.exists(path + ".autoboot.orig"):
             shutil.copy2(path, path + ".autoboot.orig")
         open(path, "w", encoding="utf-8").write(text)
-    shutil.copy2(cabecera, os.path.join(root, "mtkloader", "mtka22boot.h"))
+    shutil.copy2(header, os.path.join(root, "mtkloader", "mtka22boot.h"))
     print("copied     | mtkloader/mtka22boot.h")
     print("\nApplied. Rebuild the kernel (xnu-build.sh) and the payload (xl_x6826b build).")
 

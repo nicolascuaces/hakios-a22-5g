@@ -5,11 +5,9 @@ It is built on the `mtk` branch of `oosexgang/hakios-xnu-kernel`, which was writ
 Infinix Hot 20 (MT6768). This repository only contains **the A22 5G changes** (loader, drivers,
 patch scripts and build helpers), not a full tree.
 
-> **Language note.** The files were translated from Spanish to English, but some parts may
-> still be in Spanish: variable and function names (e.g. `viejo`, `nuevo`, `redes`), some
-> commit messages and issue text, a few log lines, and the project guides. Command-line
-> options accept both English and the original Spanish spellings (`apply`/`aplicar`,
-> `list`/`lista`, ...). If something does not match what you read here, check the Spanish name.
+> **Language note.** The files were translated from Spanish to English. Command-line options
+> still accept the original Spanish spellings (`apply`/`aplicar`, `list`/`lista`, ...), and some
+> older commit messages are in Spanish.
 
 ## What works
 
@@ -67,11 +65,11 @@ phone. Download it yourself; it is not redistributed here.
    then with `apply`:
 
    ```
-   python3 tools/a22-constantes.py ~/dev/hakios            # review only
-   python3 tools/a22-constantes.py ~/dev/hakios apply      # apply
+   python3 tools/a22-constants.py ~/dev/hakios            # review only
+   python3 tools/a22-constants.py ~/dev/hakios apply      # apply
    ```
 
-   `a22-constantes.py` assumes a fresh tree from the original branch. On a tree that already has
+   `a22-constants.py` assumes a fresh tree from the original branch. On a tree that already has
    these changes it may report "MISSING" or "NOT FOUND"; that is a review warning and changes
    nothing.
 4. Build the userland image (needs your own iOS 16.5 files, which are not provided):

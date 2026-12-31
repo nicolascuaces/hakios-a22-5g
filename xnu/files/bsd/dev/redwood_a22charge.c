@@ -449,7 +449,7 @@ charge_thread(void *parameter, __unused wait_result_t result)
 	dump_range(0x20, 0x2f);         /* DEVICE_TYPE, USB_STATUS1 ... */
 	dump_range(0x48, 0x4f);         /* CHG_STAT ... */
 	dump_range(0x60, 0x63);         /* CHG_CTRL19 ... */
-	dump_range(0xe7, 0xe7);         /* FOD_STAT: bit 4 = cargador enchufado */
+	dump_range(0xe7, 0xe7);         /* FOD_STAT: bit 4 = charger plugged in */
 
 	uint32_t aicr_ma = 2000, ichg_ma = 2000;
 	(void)PE_parse_boot_argn("a22chg_aicr", &aicr_ma, sizeof(aicr_ma));
@@ -485,9 +485,9 @@ charge_thread(void *parameter, __unused wait_result_t result)
 		    !mt6360_read(0x13, &ctrl3) && !mt6360_read(0x17, &ctrl7) && !mt6360_read(0x27, &usb) &&
 		    !mt6360_read(0xe7, &fod)) {
 			if (step < 4 || tick % 6 == 0)
-			printf("a22chg: t=%us %s | VBUS %s, USB tipo %u | CTRL1 %#x (FSLP %u, OTG %u) CTRL2 %#x "
+			printf("a22chg: t=%us %s | VBUS %s, USB type %u | CTRL1 %#x (FSLP %u, OTG %u) CTRL2 %#x "
 			    "AICR %u mA ICHG %u mA (CTRL3 %#x CTRL7 %#x) STAT %#x\n", tick * (step >= 3 ? 5 : 10),
-			    chg_state[stat >> 6], (fod & 0x10) ? "SI" : "no", (usb >> 4) & 7, ctrl1, (ctrl1 >> 3) & 1,
+			    chg_state[stat >> 6], (fod & 0x10) ? "yes" : "no", (usb >> 4) & 7, ctrl1, (ctrl1 >> 3) & 1,
 			    ctrl1 & 1, ctrl2, 100 + ((ctrl3 >> 2) & 0x3f) * 50, 100 + ((ctrl7 >> 2) & 0x3f) * 100,
 			    ctrl3, ctrl7, stat);
 			if (step >= 3) {
@@ -497,7 +497,7 @@ charge_thread(void *parameter, __unused wait_result_t result)
 				battery_look(stat, usb, fod, mohm, tick % 6 == 0);
 			}
 		} else {
-			printf("a22chg: t=%us lectura fallida\n", tick * (step >= 3 ? 5 : 10));
+			printf("a22chg: t=%us read failed\n", tick * (step >= 3 ? 5 : 10));
 		}
 		delay((step >= 3 ? 5 : 10) * 1000 * 1000);   /* step 3 looks every 5 s: a plug change is caught soon */
 	}

@@ -34,7 +34,7 @@
 #define A22B_PMIF_STATE     0x8a8
 #define A22B_PMIF_FSM(v)    (((v) >> 1) & 7u)
 #define A22B_TOPSTATUS      0x2a
-#define A22B_HOMEKEY_DEB    (1u << 3)       /* volumen abajo */
+#define A22B_HOMEKEY_DEB    (1u << 3)       /* volume down */
 #define A22B_RTC_TC_SEC     (0x588 + 0x0a)
 
 static int a22b_pmif_wait(uint32_t state)
@@ -96,7 +96,7 @@ static int a22_key_wants_xnu(void)
 		if (a22b_pmic_read(A22B_TOPSTATUS, &top) && !(top & A22B_HOMEKEY_DEB)) {
 			if (++held >= need) {
 				fbc.base = 0;
-				dbg_puts("boot: Vol- mantenido al encender: Darwin / XNU\n");
+				dbg_puts("boot: Vol- held at power-on: Darwin / XNU\n");
 				fbc.base = screen;
 				return 1;
 			}

@@ -36,7 +36,7 @@ def main():
     if not os.path.isfile(path):
         raise SystemExit("MISSING | " + DEST)
     text = open(path, encoding="utf-8").read()
-    lineas = text.count("\n")
+    line_count = text.count("\n")
     missing = 0
     for old, new in CHANGES:
         if new in text:
@@ -51,7 +51,7 @@ def main():
         print("changes    |", new.splitlines()[0][:70])
     if missing:
         raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
-    assert text.count("\n") == lineas
+    assert text.count("\n") == line_count
     if not do_apply:
         print("\nEverything fits. To apply it: python3 a22-mesa-v9.py %s apply" % sys.argv[1])
         return

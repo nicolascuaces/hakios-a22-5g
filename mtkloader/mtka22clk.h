@@ -101,7 +101,7 @@ static int a22_set_vosel(uint32_t reg, uint32_t base_uv, uint32_t uv)
 	if (!a22_pmic_read(reg, &v)) {
 		return 0;
 	}
-	uint16_t sel = (uint16_t)((uv - base_uv + 6249u) / 6250u);     /* redondeo hacia arriba */
+	uint16_t sel = (uint16_t)((uv - base_uv + 6249u) / 6250u);     /* rounded up */
 
 	if (!a22_pmic_write(reg, (uint16_t)((v & ~0x7fu) | (sel & 0x7fu)))) {
 		return 0;

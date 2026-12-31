@@ -2058,7 +2058,7 @@ index 0316792a3f42..c339b8b7911b 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git c/osfmk/arm/arm_init.c w/osfmk/arm/arm_init.c
-index e26a1d70f470..05d67d86b041 100644
+index e26a1d70f470..d9b5e887d024 100644
 --- c/osfmk/arm/arm_init.c
 +++ w/osfmk/arm/arm_init.c
 @@ -73,6 +73,9 @@
@@ -2124,7 +2124,7 @@ index e26a1d70f470..05d67d86b041 100644
  		 * Select the advertised kernel page size.
  		 */
 -		if (args->memSize > 1ULL * 1024 * 1024 * 1024) {
-+		if (1 || args->memSize > 1ULL * 1024 * 1024 * 1024) { /* A22: 992 MB, pero la cache dyld de iOS 16 esta firmada en 16K */
++		if (1 || args->memSize > 1ULL * 1024 * 1024 * 1024) { /* A22: 992 MB, but iOS 16's dyld cache is signed in 16K pages */
  			/*
  			 * arm64 device with > 1GB of RAM:
  			 * kernel uses 16KB pages.
@@ -2337,7 +2337,7 @@ index df672c65b144..d7e1da7c5db2 100644
  
  	bool reserved11;
 diff --git c/osfmk/arm64/arm_vm_init.c w/osfmk/arm64/arm_vm_init.c
-index d89b0f19cff7..1100fa0c1b57 100644
+index d89b0f19cff7..b168d6cfaa9a 100644
 --- c/osfmk/arm64/arm_vm_init.c
 +++ w/osfmk/arm64/arm_vm_init.c
 @@ -340,6 +340,51 @@ SECURITY_READ_ONLY_LATE(vm_offset_t)     static_memory_end;

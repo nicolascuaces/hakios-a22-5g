@@ -2,8 +2,8 @@
 """
 Puts the Samsung A22 5G (SM-A226BR, MT6833) values into the HakiOS tree (mtk branch).
 
-  python3 a22-constantes.py ~/dev/hakios          -> check only (changes nothing)
-  python3 a22-constantes.py ~/dev/hakios apply   -> changes the files (saves .orig the first time)
+  python3 a22-constants.py ~/dev/hakios          -> check only (changes nothing)
+  python3 a22-constants.py ~/dev/hakios apply   -> changes the files (saves .orig the first time)
 
 Values taken from the 2026-11-16 recon (DT, iomem, cmdline). Those marked "inferred" are
 confirmed by fbdiag in Part 5.
@@ -12,7 +12,7 @@ import os
 import shutil
 import sys
 
-BLOQUE_A22 = ("#if 0 /* A22: touch_bring_up is for the Infinix's TD4160 touch controller (MT6768 pins, clocks and SPI) */\n"
+A22_BLOCK = ("#if 0 /* A22: touch_bring_up is for the Infinix's TD4160 touch controller (MT6768 pins, clocks and SPI) */\n"
               "\ttouch_bring_up();\n#endif\n"
               "#if 0 /* A22: the MT6833 A76 PLL is not verified */\n\tbig_cores_clock();\n#endif\n")
 
@@ -49,9 +49,9 @@ CHANGES = {
         ("pitch >= PANEL_W * 4 && pitch <= 4096)",
          "pitch >= PANEL_W * 4 && pitch <= 8192)"),
         # two possible starting points: the original file, or the one that already had the PLL patch
-        ("\ttouch_bring_up();\n\tbig_cores_clock();\n", BLOQUE_A22, True),
+        ("\ttouch_bring_up();\n\tbig_cores_clock();\n", A22_BLOCK, True),
         ("\ttouch_bring_up();\n#if 0 /* A22: the MT6833 A76 PLL is not verified */\n\tbig_cores_clock();\n#endif\n",
-         BLOQUE_A22, True),
+         A22_BLOCK, True),
     ],
     # XNU with <= 1 GB advertises 4K pages and then rejects the 16K signature of the iOS 16
     # dyld cache ("disallowing unsupported code signature page shift: 14"). The A22 gives it 992 MB.
@@ -101,7 +101,7 @@ def main():
     if missing:
         raise SystemExit("\n%d change(s) do not fit: touching nothing. Send me this output." % missing)
     if not do_apply:
-        print("\nEverything fits. To apply it: python3 a22-constantes.py %s apply" % sys.argv[1])
+        print("\nEverything fits. To apply it: python3 a22-constants.py %s apply" % sys.argv[1])
         return
     for path, text in updated.items():
         if not os.path.exists(path + ".orig"):

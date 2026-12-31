@@ -58,7 +58,7 @@ als_thread(void *arg)
 				CFRelease(event);
 			}
 			if (sent++ < 5 || sent % 300 == 0) {
-				say("redwood: als: luz %d lux (proximidad %d, cerca %d) enviada #%d\n", lux, prox, near, sent);
+				say("redwood: als: light %d lux (proximity %d, near %d) sent #%d\n", lux, prox, near, sent);
 			}
 			last_lux = lux;
 			last_sent = now;
@@ -70,7 +70,7 @@ als_thread(void *arg)
 				IOHIDVirtualServiceClientDispatchEvent(near_service, event);
 				CFRelease(event);
 			}
-			say("redwood: als: proximidad %s (%d)\n", near ? "CERCA" : "lejos", prox);
+			say("redwood: als: proximity %s (%d)\n", near ? "NEAR" : "far", prox);
 			last_near = near;
 		}
 	}

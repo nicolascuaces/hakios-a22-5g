@@ -219,7 +219,7 @@ scan(const char *name, vm_offset_t i2c, vm_offset_t i2c5)
 		w16(i2c, I2C_CLOCK_DIV, r16(i2c5, I2C_CLOCK_DIV));
 		w16(i2c, I2C_EXT_CONF, r16(i2c5, I2C_EXT_CONF));
 		w16(i2c, I2C_IO_CONFIG, r16(i2c5, I2C_IO_CONFIG));
-		dump_bus("temporizacion copiada de I2C5", i2c);
+		dump_bus("timing copied from I2C5", i2c);
 	}
 	for (unsigned a = 0x08; a < 0x78; a++) {
 		int e = rd(i2c, (uint8_t)a, 0, &v);
@@ -409,8 +409,8 @@ icm_watch(vm_offset_t gpio)
 		}
 		int x = (int16_t)((b[1] << 8) | b[0]), y = (int16_t)((b[3] << 8) | b[2]), z = (int16_t)((b[5] << 8) | b[4]);
 		int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, az = z < 0 ? -z : z;
-		const char *o = (az > ax && az > ay) ? (z > 0 ? "plano (arriba?)" : "plano (abajo?)") :
-		    (ay >= ax) ? (y > 0 ? "eje Y +" : "eje Y -") : (x > 0 ? "eje X +" : "eje X -");
+		const char *o = (az > ax && az > ay) ? (z > 0 ? "flat (face up?)" : "flat (face down?)") :
+		    (ay >= ax) ? (y > 0 ? "Y axis +" : "Y axis -") : (x > 0 ? "X axis +" : "X axis -");
 		printf("a22sens: t=%u.%us accel X %d Y %d Z %d (mg: %d %d %d) -> %s\n", t / 2, (t % 2) * 5, x, y, z,
 		    x * 1000 / 4096, y * 1000 / 4096, z * 1000 / 4096, o);
 		delay(500 * 1000);

@@ -654,7 +654,7 @@ static void himax_probe(void)
 		d = 0x95;
 		hx_write(0x32, &d, 1);
 		hx_reg_read4(0x900000A8, b);
-		hx_say4("estado central (0x900000A8; 0x0C = modo seguro)", b);
+		hx_say4("central state (0x900000A8; 0x0C = safe mode)", b);
 		hx_reg_read4(0x900000D0, b);
 		hx_say4("chip ID (0x900000D0; expected byte3..1 = 83 11 2F)", b);
 		ok = (b[3] == 0x83 && b[2] == 0x11 && b[1] == 0x2f);

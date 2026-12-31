@@ -10,7 +10,7 @@
  *   - CONNSYS's memory is the A22's (redwood_a22connsys.c: 8 MB at 0x60000000), the Wi-Fi's DMA memory 1 MB at
  *     0x61000000 beside it (Android's wifi-reserve-memory is anywhere in 0x40000000-0xc0000000).
  * Boot-arg a22conn_step=8..13 runs the Infinix's steps 12..17 (redwood_a22wifi_start(step + 4)).
- * Step 17 here: fw/network may hold several networks (tools/a22-redes.py): the first of them the scan hears is
+ * Step 17 here: fw/network may hold several networks (tools/a22-networks.py): the first of them the scan hears is
  * joined, or the one boot-arg wifi_net=N names (wf_saved_read).
  *
  * The Infinix's own description follows.
@@ -1906,7 +1906,7 @@ redwood_a22wifi_net_early(void)
 }
 
 /*
- * The A22's fw/network (../fw-wifi/network, tools/a22-redes.py): the networks to join at the start, two lines each --
+ * The A22's fw/network (../fw-wifi/network, tools/a22-networks.py): the networks to join at the start, two lines each --
  * its name, then its passphrase (an empty line: an open network) --, WF_SAVED_MOST at most, blank lines between them
  * skipped. One network alone is the file as it always was. Joined: the one boot-arg wifi_net=N names (1 the first),
  * else the first of the list the scan heard, else the first. Passphrases are never said in the log.

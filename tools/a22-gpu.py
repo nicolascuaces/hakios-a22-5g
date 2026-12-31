@@ -34,8 +34,8 @@ def main():
     root = os.path.expanduser(sys.argv[1])
     do_apply = len(sys.argv) > 2 and sys.argv[2] in ("apply", "aplicar")
     here = os.path.dirname(os.path.abspath(__file__))
-    cabecera = os.path.join(here, "redwood_mali_a22.h")
-    if not os.path.isfile(cabecera):
+    header = os.path.join(here, "redwood_mali_a22.h")
+    if not os.path.isfile(header):
         raise SystemExit("redwood_mali_a22.h is missing next to this script")
     path = os.path.join(root, DEST)
     if not os.path.isfile(path):
@@ -61,7 +61,7 @@ def main():
     if not os.path.exists(path + ".gpu.orig"):
         shutil.copy2(path, path + ".gpu.orig")
     open(path, "w", encoding="utf-8").write(text)
-    shutil.copy2(cabecera, os.path.join(root, XNU, "bsd/dev/redwood_mali_a22.h"))
+    shutil.copy2(header, os.path.join(root, XNU, "bsd/dev/redwood_mali_a22.h"))
     print("copied     |", XNU + "/bsd/dev/redwood_mali_a22.h")
     print("\nApplied. Now: ./xnu-build.sh -j8 -k, ./xl_x6826b build and XNU_ARGS with mali=2")
 

@@ -98,11 +98,11 @@ def main():
             print(f"NO SIGNATURE  {p}")
             continue
         shifts = sorted({c[1] for c in cds})
-        estado = "OK " if shifts == [12] else "BAD"
-        if estado == "BAD":
+        state = "OK " if shifts == [12] else "BAD"
+        if state == "BAD":
             malos += 1
         desc = ", ".join(f"slot {t:#x}: {1 << s if s else 0} B (shift {s})" for t, s, _h in cds)
-        print(f"{estado}  {os.path.basename(p)}  [{kind}]  {desc}")
+        print(f"{state}  {os.path.basename(p)}  [{kind}]  {desc}")
     print(f"\n{vistos} files with a recognised header; {malos} with signature pages other than 4K")
     return 1 if malos else 0
 

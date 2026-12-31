@@ -85,7 +85,7 @@ Step by step: **[docs/a22-5g/README.md](docs/a22-5g/README.md)**. The general me
 | Storage | `tools/redwood_emmc.c`, `a22-emmcdma.py`, `a22-emmcwrite.py`, `a22-varstore.py` |
 | Display and input | `tools/redwood_himax.c`, `redwood_a22keys.c`, `redwood_a22bl.c`, `a22-backlight.py`, `a22-scale.py` |
 | GPU | `tools/redwood_mali_a22.h`, `a22-gpu.py`, `a22-mesa-v9.py`, `a22-lazymmu.py` |
-| Wi-Fi | `tools/redwood_a22connsys.c`, `redwood_a22wifi.c`, `a22-connsys.py`, `a22-wifi.py`, `a22-connfw.py`, `a22-redes.py` |
+| Wi-Fi | `tools/redwood_a22connsys.c`, `redwood_a22wifi.c`, `a22-connsys.py`, `a22-wifi.py`, `a22-connfw.py`, `a22-networks.py` |
 | Audio, charging, sensors | `tools/redwood_a22audio.c`, `redwood_a22charge.c`, `redwood_a22sensors.c` and their `a22-*.py` |
 | Apps | `tools/a22-app.py` (add, list, remove, check), `tools/ipa-untweak.py`, `userland/src/inject_appgl.c` (`APPGL="Name"`) |
 | Diagnostics | `tools/a22-ksample.py` and `ksamp-*sym*.py` (CPU sampling), `a22-emmcbench.py`, `a22-emmcstat.py`, `a22-iokitstat*.py`, boot-arg `bbd_stack=1` (backboardd profiler), `userland/src/tolog.c` (crash reports into the log) |
@@ -116,8 +116,8 @@ not touch them. Back up the phone, `boot` included, before the first cycle. You 
 - [RichkovGit/hakios-lancelot](https://github.com/RichkovGit/hakios-lancelot): reference for handing the accelerometer to iOS.
 - Mesa / panfrost for the GPU driver.
 
-> **Language.** The A22 work was done in Spanish and translated; a few variable names, log lines and older notes may still
-> be in Spanish. Command-line options accept both spellings (`apply`/`aplicar`, `list`/`lista`).
+> **Language.** The A22 work was done in Spanish and translated to English. Command-line options still accept the
+> original Spanish spellings (`apply`/`aplicar`, `list`/`lista`), and some older commit messages are in Spanish.
 
 ## License and legal
 

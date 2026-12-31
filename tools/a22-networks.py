@@ -4,11 +4,11 @@ A22: HakiOS's saved Wi-Fi networks (fw-wifi/network, which userland/build.sh cop
 The driver (redwood_a22wifi.c) joins the FIRST one in the list that it hears at boot; boot-arg wifi_net=N forces number N.
 Passwords are never shown and never end up in the shell history.
 
-  python3 tools/a22-redes.py ~/dev/hakios list          -> the networks, numbered (the N of wifi_net=N)
-  python3 tools/a22-redes.py ~/dev/hakios add           -> asks for a name and a password (empty = open network)
-  python3 tools/a22-redes.py ~/dev/hakios remove N      -> deletes network N
-  python3 tools/a22-redes.py ~/dev/hakios first N       -> puts network N first (the preferred one)
-  python3 tools/a22-redes.py ~/dev/hakios install       -> copies redwood_a22wifi.c (next to this script) into XNU
+  python3 tools/a22-networks.py ~/dev/hakios list          -> the networks, numbered (the N of wifi_net=N)
+  python3 tools/a22-networks.py ~/dev/hakios add           -> asks for a name and a password (empty = open network)
+  python3 tools/a22-networks.py ~/dev/hakios remove N      -> deletes network N
+  python3 tools/a22-networks.py ~/dev/hakios first N       -> puts network N first (the preferred one)
+  python3 tools/a22-networks.py ~/dev/hakios install       -> copies redwood_a22wifi.c (next to this script) into XNU
 
 (The old Spanish commands still work: lista, agregar, quitar, primero, instalar, forzar.)
 
@@ -134,11 +134,11 @@ def install(root):
         print("was there  |", DEST); return
     if current != PREVIOUS_SHA256 and not ({"force", "forzar"} & set(sys.argv[3:])):
         raise SystemExit("Your %s is not the one I expect (did you change it afterwards?). Touching nothing.\n"
-                         "Send me that file, or use: install force (saves a .redes.orig copy)." % DEST)
-    if not os.path.exists(dst + ".redes.orig"):
-        shutil.copy2(dst, dst + ".redes.orig")
+                         "Send me that file, or use: install force (saves a .networks.orig copy)." % DEST)
+    if not os.path.exists(dst + ".networks.orig") and not os.path.exists(dst + ".redes.orig"):   # .redes.orig: older copies
+        shutil.copy2(dst, dst + ".networks.orig")
     shutil.copy2(src, dst)
-    print("copied     |", DEST, "(copy of the previous one in .redes.orig)")
+    print("copied     |", DEST, "(the previous one kept in .networks.orig)")
     print("\nNow the kernel:  nice -n 10 ./xnu-build.sh -j2 -k")
 
 

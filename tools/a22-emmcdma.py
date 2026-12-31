@@ -15,7 +15,7 @@ import sys
 
 DEST = "xnu-src/xnu-8796.121.2/bsd/dev/redwood_emmc.c"
 ORIGINAL = "91def2afccf1b234ca3c5fd516b4e0eb72d9724ee67bad75b9c561f72ec7822a"
-ANTERIORES = {ORIGINAL, "cc69bc904ded65401b18f22067f5edceae58ae2d897b39d1e594c135f172c0f6"}   # original y DMA v1
+EARLIER = {ORIGINAL, "cc69bc904ded65401b18f22067f5edceae58ae2d897b39d1e594c135f172c0f6"}   # the original and DMA v1
 
 
 def sha(path):
@@ -37,7 +37,7 @@ def main():
     if current == sha(new):
         print("was there  | " + DEST + " (with DMA)")
         return
-    if current not in ANTERIORES:
+    if current not in EARLIER:
         raise SystemExit("the redwood_emmc.c in your tree is not the original (%s...): touching nothing. "
                          "Send it to me." % current[:12])
     print("changes    | " + DEST + " -> version with DMA")
